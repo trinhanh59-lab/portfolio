@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0a0a09" />
+  <meta name="theme-color" content="#f6f3eb" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Anh Trinh | Photography</title>
   <meta name="description" id="metaDescription" content="Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area." />
-  <link rel="canonical" id="canonicalLink" href="/" />
+  <link rel="canonical" id="canonicalLink" href="https://anhphotography.netlify.app/" />
   <meta property="og:type" content="website" />
   <meta property="og:title" id="ogTitle" content="Anh Trinh | Photography" />
   <meta property="og:description" id="ogDescription" content="Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area." />
-  <meta property="og:url" id="ogUrl" content="/" />
-  <meta property="og:image" id="ogImage" content="social-preview.png" />
+  <meta property="og:url" id="ogUrl" content="https://anhphotography.netlify.app/" />
+  <meta property="og:image" id="ogImage" content="https://anhphotography.netlify.app/social-preview.png" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" id="twitterTitle" content="Anh Trinh | Photography" />
   <meta name="twitter:description" id="twitterDescription" content="Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area." />
-  <meta name="twitter:image" id="twitterImage" content="social-preview.png" />
+  <meta name="twitter:image" id="twitterImage" content="https://anhphotography.netlify.app/social-preview.png" />
   <link rel="icon" href="social-preview.png" type="image/png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -26,13 +26,14 @@
   <noscript>
     <style>
       .hero { grid-template-columns: 1fr; }
-      .hero-left { border-right: 0; }
-      .hero-right { display: none; }
+      .hero-right, .nav-toggle, #seriesWrap, #galleryWrap { display: none; }
+      .nav { position: static; }
+      .hero { padding-top: 24px; }
     </style>
   </noscript>
 </head>
 <body>
-  <a class="skip-link" href="#mainContent">Skip to content</a>
+  <a class="skip-link" href="#mainContent" tabindex="0">Skip to content</a>
   <noscript>
     <p class="noscript-banner">Enable JavaScript to load the photograph archive.</p>
   </noscript>
@@ -46,7 +47,7 @@
     </button>
     <div class="nav-links">
       <div class="nav-dropdown">
-        <button class="nav-dropdown-btn" aria-haspopup="true" aria-expanded="false">
+        <button class="nav-dropdown-btn" type="button" aria-controls="navAlbumsDropdown" aria-expanded="false">
           Collections
           <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         </button>
@@ -71,10 +72,10 @@
     </div>
   </div>
 
-  <main id="mainContent">
+  <main id="mainContent" tabindex="-1">
     <section class="hero" id="top">
       <div class="hero-left">
-        <div class="hero-now" id="heroNow" role="group" aria-label="Where I am right now">
+        <div class="hero-now" id="heroNow" role="group" aria-label="Houston local time and weather">
           <span class="hero-now-place" id="heroNowPlace">Houston, Texas</span>
           <span class="hero-now-live">
             <span class="hero-now-wx" id="heroWeather" hidden>
@@ -89,31 +90,92 @@
         <div class="hero-left-body">
           <p class="hero-eyebrow" id="heroEyebrow">Street &amp; travel photographs</p>
           <h1 class="hero-title" id="heroTitle">Vietnam, Japan,<br>New York, <em>and home.</em></h1>
-          <p class="hero-copy" id="heroText">A small, growing archive of photographs grouped by place instead of date. Start with the collections.</p>
+          <p class="hero-copy"><span id="heroText">A small, growing archive of photographs grouped by place instead of date.</span> <span id="collectionHint">Start with the collections.</span></p>
           <p class="hero-signoff" aria-hidden="true">— A.T.</p>
         </div>
         <div class="hero-left-foot">
           <div class="hero-actions">
             <a class="hero-enter" href="#collections">
-              <span class="hero-enter-line"></span>
-              <span>Enter</span>
+              <span>View collections</span>
+              <svg width="16" height="19" viewBox="0 0 16 19" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 1v16m-6-6 6 6 6-6"/></svg>
             </a>
             <button class="btn-ghost hidden" id="heroUploadBtn" type="button">Upload</button>
           </div>
         </div>
       </div>
 
-      <div class="hero-right">
-        <span class="hero-nav-scrim" aria-hidden="true"></span>
-        <button class="hero-figure hidden" id="heroFigure" type="button" aria-label="View the featured photograph">
-          <img class="hero-photo" id="heroCoverImg" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Featured photograph" fetchpriority="high" />
-          <span class="hero-figure-veil" aria-hidden="true"></span>
-          <span class="hero-caption" id="heroCaption" hidden>
-            <span class="hero-caption-mark" aria-hidden="true">Featured · new each visit</span>
-            <span class="hero-caption-title" id="heroCaptionTitle"></span>
+      <div class="hero-right" role="group" aria-label="Featured photographs">
+        <div class="hero-frame">
+          <button class="hero-figure hidden" id="heroFigure" type="button" aria-label="View the featured photograph">
+            <img class="hero-photo" id="heroCoverImg" alt="" fetchpriority="high" />
+            <svg class="hero-expand" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
+          </button>
+          <div class="hero-placeholder" id="heroPlaceholder">
+            <!-- A camera sketch keeps an unavailable archive distinct from a photograph. -->
+            <svg class="camera-sketch" viewBox="0 0 500 330" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+              <defs>
+                <pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse" stroke-width=".85">
+                  <path d="M0 1l1 -1M0 5l5 -5M4 5l1 -1"/>
+                </pattern>
+                <pattern id="milling" width="3" height="3" patternUnits="userSpaceOnUse">
+                  <path d="M1 0v3" stroke-width=".75"/>
+                </pattern>
+                <path id="lensType" d="M209 194a70 70 0 1 1 140 0a70 70 0 1 1 -140 0"/>
+              </defs>
+              <g stroke-width="2.2">
+                <path d="M72 95h-8q-9 0-9 10v9q0 9 9 9h8m355-28h9q9 0 9 10v9q0 9-9 9h-9"/>
+                <path d="M76 69V53q0-3 4-3h41q4 0 4 3v16m26 0V50h24v19m15 0V46q0-3 4-3h45q4 0 4 3v23m17 0V55h56v14"/>
+                <path d="M77 55h47v10H77zm114-6h51v13h-51z" fill="url(#milling)"/>
+                <path d="M146 56h33v7h-33zM268 54v-5h40v5"/>
+                <rect x="71" y="69" width="358" height="205" rx="15" fill="var(--paper)"/>
+                <path d="M71 255h358v7H71zm0-126h358v126H71z" fill="url(#grain)"/>
+                <path d="M71 77h358m-358 48h358M82 129v126M417 129v126" stroke-width="1"/>
+                <path d="M82 146h45q16 0 16 16v76q0 13-14 13H82z" fill="url(#grain)"/>
+                <path d="M92 151h31q13 0 13 13v68q0 13-13 13H92" stroke-width="1"/>
+                <rect x="352" y="82" width="65" height="39" rx="6" fill="currentColor"/>
+                <rect x="359" y="86" width="51" height="31" rx="4" stroke="var(--paper)"/>
+                <path d="M369 111l18-20m-11 21l8-9" stroke="var(--paper)" stroke-width="1"/>
+                <rect x="242" y="84" width="75" height="20" rx="4"/>
+                <path d="M248 89h63v10h-63z" fill="url(#milling)" stroke-width="1"/>
+                <circle cx="334" cy="94" r="6" fill="currentColor"/>
+                <circle cx="193" cy="106" r="11"/>
+                <path d="M180 105l-12-10q-6-5-1-11q4-5 10 0l17 17q5 6-3 9z" fill="currentColor"/>
+                <text x="91" y="108" font-size="13" letter-spacing="1.2" font-family="monospace" stroke="none" fill="currentColor">X100VI</text>
+                <circle cx="389" cy="219" r="10" fill="var(--paper)"/>
+                <circle cx="389" cy="219" r="6" fill="currentColor"/>
+                <circle cx="279" cy="194" r="96" fill="var(--paper)"/>
+                <circle cx="279" cy="194" r="90" stroke-width="7" stroke-dasharray=".35 3.4" stroke-linecap="butt"/>
+                <circle cx="279" cy="194" r="86"/>
+                <circle cx="279" cy="194" r="80" stroke-width="1"/>
+                <text font-family="monospace" letter-spacing="2.4" font-size="9" fill="currentColor" stroke="none"><textPath href="#lensType" startOffset="25%" text-anchor="middle">FUJINON ASPHERICAL LENS</textPath><textPath href="#lensType" startOffset="75%" text-anchor="middle">23 mm · 1:2</textPath></text>
+                <circle cx="279" cy="194" r="63"/>
+                <circle cx="279" cy="194" r="59" stroke-width="1"/>
+                <circle cx="279" cy="194" r="53" fill="url(#grain)"/>
+                <circle cx="279" cy="194" r="45" fill="var(--paper)"/>
+                <circle cx="279" cy="194" r="39" fill="currentColor"/>
+                <path d="M249 193a31 31 0 0 1 32-29m24 44a30 30 0 0 1-20 15" stroke="var(--paper)" stroke-width="1.4"/>
+                <circle cx="266" cy="181" r="7" fill="var(--paper)"/>
+                <circle cx="277" cy="191" r="3" fill="var(--paper)"/>
+              </g>
+            </svg>
+          </div>
+        </div>
+        <div class="hero-caption">
+          <div class="hero-caption-copy" id="heroCaption" aria-live="polite" aria-atomic="true">
+            <span class="hero-caption-title" id="heroCaptionTitle">Loading photographs…</span>
             <span class="hero-caption-loc" id="heroCaptionLoc"></span>
-          </span>
-        </button>
+          </div>
+          <button class="btn-ghost" id="heroRetry" type="button" data-retry-load hidden>Try again</button>
+          <div class="frame-controls" id="heroControls" hidden>
+            <span class="frame-count" id="heroCount" aria-hidden="true"></span>
+            <button type="button" class="frame-step" id="heroPrev" aria-label="Previous featured photograph">
+              <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 10H2m7-7-7 7 7 7"/></svg>
+            </button>
+            <button type="button" class="frame-step" id="heroNext" aria-label="Next featured photograph">
+              <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 10h18m-7-7 7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -122,6 +184,10 @@
         <span class="rule-num">01</span>
         <div class="rule-line"></div>
         <h2 class="rule-label">Collections</h2>
+        <div class="frame-controls" id="seriesControls" hidden>
+          <button type="button" class="frame-step" id="seriesPrev" aria-label="Scroll to previous collection" aria-controls="seriesWrap">←</button>
+          <button type="button" class="frame-step" id="seriesNext" aria-label="Scroll to next collection" aria-controls="seriesWrap">→</button>
+        </div>
       </div>
       <button class="btn-ghost hidden" id="newAlbumBtn" type="button" style="margin-bottom:32px;">+ New Collection</button>
       <div id="seriesWrap" class="stagger">
@@ -133,11 +199,12 @@
 
 
 
-    <section class="section" id="gallery">
+    <section class="section" id="gallery" tabindex="-1" aria-labelledby="galleryHeading">
       <div class="section-rule reveal">
-        <span class="rule-num">02</span>
+        <span class="rule-num" id="galleryNumber">02</span>
         <div class="rule-line"></div>
-        <h2 class="rule-label">Selected work</h2>
+        <h2 class="rule-label" id="galleryHeading">Selected work</h2>
+        <span id="resultCount" class="frame-count" role="status" aria-atomic="true"></span>
       </div>
 
       <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload photographs">
@@ -148,7 +215,7 @@
 
       <div id="projectIntro"></div>
 
-      <div class="gallery-controls-row">
+      <div class="gallery-controls-row" id="galleryControls" hidden>
         <div class="filter-pills" id="filterPills"></div>
         <div class="gallery-controls-right">
           <label class="sr-only" for="searchInput">Search photographs</label>
@@ -328,11 +395,15 @@
           <button class="close-btn detail-close" data-close="detailOverlay" type="button" aria-label="Close photograph details">×</button>
           <button class="detail-nav-btn prev" id="prevBtn" type="button" aria-label="Previous photograph">‹</button>
           <button class="detail-nav-btn next" id="nextBtn" type="button" aria-label="Next photograph">›</button>
+          <div id="detailError" class="detail-error" hidden>
+            <p role="status">This photograph couldn’t load.</p>
+            <button id="detailRetry" class="btn-ghost" type="button">Try again</button>
+          </div>
           <img id="detailImg" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Photograph" />
         </div>
         <div class="detail-info">
           <p class="detail-counter" id="detailCounter">Photograph</p>
-          <h2 class="detail-title" id="detailTitle">—</h2>
+          <h2 class="detail-title" id="detailTitle" aria-live="polite" aria-atomic="true">—</h2>
           <div class="detail-tags" id="detailTags"></div>
           <div id="detailShareActions"></div>
           <p class="detail-desc" id="detailDesc">—</p>

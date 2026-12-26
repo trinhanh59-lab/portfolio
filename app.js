@@ -4,7 +4,7 @@ const SITE = {
   metaDescription: "Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area.",
   eyebrow: "Street & travel photographs",
   heroTitle: "Vietnam, Japan,<br>New York, <em>and home.</em>",
-  heroText: "A small, growing archive of photographs grouped by place instead of date. Start with the collections.",
+  heroText: "A small, growing archive of photographs grouped by place instead of date.",
   aboutHeadline: "Based in<br>Houston, Texas.",
   aboutTagline: "Mostly cities, mostly on foot.",
   aboutText: "I'm Anh. I photograph the places I pass through. Lately that means Vietnam, Japan, New York, the Bay Area, and Houston, where I live. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don't. The keepers end up here, grouped by place.",
@@ -191,11 +191,7 @@ function applySiteContent() {
 }
 
 function defaultSocialImageUrl() {
-  try {
-    return new URL("social-preview.png", window.location.href).href;
-  } catch (_) {
-    return "social-preview.png";
-  }
+  return new URL("/social-preview.png", SITE.siteUrl).href;
 }
 
 function updateCanonicalMeta() {
@@ -291,7 +287,8 @@ function buildPortfolioUrl(route = {}, { share = false } = {}) {
     } catch (_) {
       url = new URL(window.location.origin);
     }
-    url.pathname = window.location.pathname || "/";
+    // Local review paths must never appear in public sharing or inquiry URLs.
+    url.pathname = "/";
     url.search = "";
   } else {
     url = new URL(window.location.href);
@@ -415,10 +412,10 @@ function buildDetailRenderKey(photo) {
 }
 
 function closeDetailFromUser() {
-  const hadPhoto = Boolean(readPortfolioUrl().photo || state.activeId);
+  const closingId = state.activeId || readPortfolioUrl().photo;
   state.activeId = null;
   closeOverlay("detailOverlay");
-  if (!hadPhoto) return;
+  if (!closingId) return;
 
   if (history.state?.[PORTFOLIO_HISTORY_KEY] && history.state?.portfolioPhotoEntry) {
     history.back();
@@ -426,7 +423,12 @@ function closeDetailFromUser() {
   }
 
   commitPortfolioUrl(activePortfolioRoute(""), { mode: "replace", photoEntry: false });
-  updateViewMeta();
+  // A direct link has no originating thumbnail to return focus to.
+  const match = Array.from(document.querySelectorAll(".photo-brick")).find(el => el.dataset.photoId === closingId);
+  if (match) {
+    match.focus({ preventScroll: true });
+    match.scrollIntoView({ block: "center", behavior: "instant" });
+  }
 }
 
 function closeDetailProgrammatically() {
@@ -674,11 +676,24 @@ function initNavScroll() {
 }
 
 function bindEvents() {
+  document.getElementById("heroPrev").addEventListener("click", () => stepHero(-1));
+  document.getElementById("heroNext").addEventListener("click", () => stepHero(1));
+  document.getElementById("seriesPrev").addEventListener("click", () => stepSeries(-1));
+  document.getElementById("seriesNext").addEventListener("click", () => stepSeries(1));
+  window.addEventListener("resize", syncSeriesControls);
+  document.getElementById("mainContent").addEventListener("error", handleArchiveImageError, true);
+  document.getElementById("detailRetry").addEventListener("click", () => {
+    const photo = state.photos.find(item => item.id === state.activeId);
+    if (photo) {
+      document.querySelector(".detail-close").focus();
+      renderDetail(photo, { retryImage: true });
+    }
+  });
   const ownerBtn = document.getElementById("ownerBtn");
   if (ownerBtn) {
     ownerBtn.addEventListener("click", () => {
       if (state.ownerMode) signOut();
-      else openOwnerAccess();
+      else openOwnerAccess(ownerBtn);
     });
   }
 
@@ -743,7 +758,6 @@ function bindEvents() {
       const q = e.target.value.trim().toLowerCase();
       if (q === state.searchQ) return;
       state.searchQ = q;
-      renderFilters();
       renderGallery();
     }, 150);
   });
@@ -808,29 +822,42 @@ function bindEvents() {
   document.getElementById("albumForm").addEventListener("submit", saveAlbum);
   document.getElementById("albumDeleteBtn").addEventListener("click", deleteAlbum);
 
-  // The dropdown opens on hover/focus via CSS, but touch devices at desktop
-  // width get neither reliably — a tap should toggle it, and the aria state
-  // should track whichever mechanism opened it.
+  // A single disclosure state controls both visibility and the accessible label.
   const dropdown = document.querySelector(".nav-dropdown");
-  const dropdownBtn = document.querySelector(".nav-dropdown-btn");
-  if (dropdown && dropdownBtn) {
-    const syncDropdown = open => {
-      dropdown.classList.toggle("open", open);
-      dropdownBtn.setAttribute("aria-expanded", String(open));
-    };
-    dropdownBtn.addEventListener("click", e => {
-      e.stopPropagation();
-      syncDropdown(!dropdown.classList.contains("open"));
-    });
-    dropdown.addEventListener("mouseenter", () => dropdownBtn.setAttribute("aria-expanded", "true"));
-    dropdown.addEventListener("mouseleave", () => syncDropdown(false));
-    dropdown.addEventListener("click", e => {
-      if (e.target.closest(".nav-dropdown-item")) syncDropdown(false);
-    });
-    document.addEventListener("click", e => {
-      if (!dropdown.contains(e.target)) syncDropdown(false);
-    });
-  }
+  const dropdownBtn = dropdown.querySelector(".nav-dropdown-btn");
+  let openedByHover = false;
+  const syncDropdown = (open, hover = false) => {
+    openedByHover = hover;
+    dropdown.classList.toggle("open", open);
+    dropdownBtn.setAttribute("aria-expanded", String(open));
+  };
+  dropdownBtn.addEventListener("click", e => {
+    // The first click after hovering keeps the menu open. A second closes it.
+    syncDropdown((openedByHover && e.detail > 0) || !dropdown.classList.contains("open"));
+  });
+  dropdown.addEventListener("pointerenter", e => {
+    if (e.pointerType === "mouse") syncDropdown(true, true);
+  });
+  dropdown.addEventListener("pointerleave", e => {
+    if (e.pointerType === "mouse" && !dropdown.querySelector("a:focus-visible")) syncDropdown(false);
+  });
+  dropdown.addEventListener("focusout", e => {
+    if (!dropdown.contains(e.relatedTarget)) syncDropdown(false);
+  });
+  dropdown.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" && e.target === dropdownBtn) {
+      e.preventDefault();
+      syncDropdown(true);
+      dropdown.querySelector("a")?.focus();
+    }
+  });
+  document.addEventListener("click", e => {
+    if (!dropdownBtn.contains(e.target)) syncDropdown(false);
+  });
+  window.matchMedia?.("(min-width: 761px)").addEventListener?.("change", () => {
+    syncDropdown(false);
+    setMobileMenu(false);
+  });
 
   document.getElementById("navToggle").addEventListener("click", () => {
     const menu = document.getElementById("mobileMenu");
@@ -889,9 +916,22 @@ function bindEvents() {
 
     const retry = e.target.closest("[data-retry-load]");
     if (retry) {
-      retry.disabled = true;
-      retry.textContent = "Loading...";
-      refresh();
+      if (retry.id === "heroRetry" && state.heroPhotoId) {
+        renderHero(0, { retryImage: true });
+        document.getElementById("heroFigure").focus({ preventScroll: true });
+        return;
+      }
+      document.querySelectorAll("[data-retry-load]").forEach(button => {
+        button.disabled = true;
+        button.textContent = "Loading…";
+      });
+      refresh().then(() => {
+        if (document.body.classList.contains("overlay-open")) return;
+        const target = retry.id === "heroRetry"
+          ? document.getElementById(state.heroPhotoId ? "heroFigure" : "heroRetry")
+          : document.querySelector("#gallery [data-retry-load]") || document.getElementById("gallery");
+        target?.focus({ preventScroll: true });
+      });
       return;
     }
 
@@ -910,7 +950,7 @@ function bindEvents() {
 
     const brick = e.target.closest("[data-photo-id]");
     if (brick && !e.target.closest("[data-action]")) {
-      openDetail(brick.dataset.photoId);
+      openDetail(brick.dataset.photoId, { opener: brick });
       return;
     }
 
@@ -937,9 +977,10 @@ function bindEvents() {
     if (seriesFilter) {
       if (seriesFilter.matches("a")) e.preventDefault();
       const series = seriesFilter.dataset.series;
+      if (seriesFilter.classList.contains("chip")) seriesFilter.focus({ preventScroll: true });
       const hrefTarget = seriesFilter.matches("a") ? seriesFilter.getAttribute("href") : "";
       setActiveAlbum(series, {
-        scrollIntoView: !!seriesFilter.closest(".series-tile") || hrefTarget === "#gallery"
+        scrollIntoView: !!seriesFilter.closest(".series-tile, #projectIntro") || hrefTarget === "#gallery"
       });
       if (hrefTarget === "#collections") {
         document.getElementById("collections")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
@@ -949,12 +990,25 @@ function bindEvents() {
 
     const starred = e.target.closest("[data-starred-filter]");
     if (starred) {
+      starred.focus({ preventScroll: true });
       setActiveAlbum(state.activeAlbum === "starred" ? "all" : "starred");
     }
   });
 
   document.addEventListener("keydown", e => {
     if (e.key === "Tab" && trapOverlayFocus(e)) return;
+    if (e.key === "Tab" && !document.getElementById("mobileMenu").hidden) {
+      const toggle = document.getElementById("navToggle");
+      const last = document.querySelector("#mobileMenu a:last-child.btn");
+      if (e.shiftKey && document.activeElement === toggle) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        toggle.focus();
+      }
+      return;
+    }
 
     if (e.key === "Enter" || e.key === " ") {
       const activeEl = document.activeElement;
@@ -971,8 +1025,14 @@ function bindEvents() {
     }
 
     if (e.key === "Escape") {
+      if (dropdown.classList.contains("open") && !document.body.classList.contains("overlay-open")) {
+        syncDropdown(false);
+        dropdownBtn.focus();
+        return;
+      }
       if (!document.getElementById("mobileMenu").hidden) {
         setMobileMenu(false);
+        document.getElementById("navToggle").focus();
         return;
       }
       if (document.getElementById("reviewOverlay").classList.contains("open")) {
@@ -1029,16 +1089,19 @@ function setMobileMenu(open) {
   const menu = document.getElementById("mobileMenu");
   const toggle = document.getElementById("navToggle");
   menu.hidden = !open;
+  toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+  if (open) menu.scrollTop = 0;
   toggle.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("menu-open", open);
 }
 
-function openOverlay(id) {
+function openOverlay(id, opener = document.activeElement) {
   setMobileMenu(false);
   const el = document.getElementById(id);
   if (!el) return;
   if (!el.classList.contains("open")) {
-    overlayReturnFocus.set(id, document.activeElement);
+    // A pointer click does not always focus the triggering button in WebKit.
+    overlayReturnFocus.set(id, opener);
   }
   el.classList.add("open");
   document.body.classList.add("overlay-open");
@@ -1090,9 +1153,9 @@ function trapOverlayFocus(event) {
   return false;
 }
 
-function openOwnerAccess() {
+function openOwnerAccess(opener) {
   if (state.ownerMode) return;
-  openOverlay("loginOverlay");
+  openOverlay("loginOverlay", opener);
   requestAnimationFrame(() => document.getElementById("pwField").focus());
 }
 
@@ -1797,65 +1860,68 @@ async function uploadPreparedFile(file, photoId) {
   return data.filePath;
 }
 
-function pickHeroPhoto() {
-  const withImage = state.photos.filter(photo => photo.cloudinaryId);
-  if (!withImage.length) return null;
-  // Keep the same frame for this page load so owner edits/refreshes don't reshuffle it,
-  // but a fresh visit (new load) gets a different one.
-  if (state.heroPhotoId) {
-    const current = withImage.find(photo => photo.id === state.heroPhotoId);
-    if (current) return current;
-  }
+// Choose a frame once per visit. Step through that same edit without changing
+// the gallery filter, sorting, or browser history.
+function renderHero(step = 0, { retryImage = false } = {}) {
+  const withImage = state.photos.filter(photo => photo.cloudinaryId)
+    .sort((a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0));
   const starred = withImage.filter(photo => photo.starred);
   const pool = starred.length ? starred : withImage;
-  const choice = pool[Math.floor(Math.random() * pool.length)];
-  state.heroPhotoId = choice.id;
-  return choice;
-}
-
-function renderHero() {
-  const hero = document.getElementById("top");
   const figure = document.getElementById("heroFigure");
   const img = document.getElementById("heroCoverImg");
-  const caption = document.getElementById("heroCaption");
-  const capTitle = document.getElementById("heroCaptionTitle");
-  const capLoc = document.getElementById("heroCaptionLoc");
-  if (!figure || !img) return;
+  const placeholder = document.getElementById("heroPlaceholder");
+  const controls = document.getElementById("heroControls");
+  const retry = document.getElementById("heroRetry");
+  const enter = document.querySelector(".hero-enter");
+  const unavailable = state.loadFailed && !state.photos.length;
+  enter.href = unavailable ? "#about" : "#collections";
+  enter.querySelector("span").textContent = unavailable ? "About Anh" : "View collections";
+  document.getElementById("collectionHint").hidden = unavailable;
 
-  const cover = pickHeroPhoto();
-
-  if (!cover) {
-    hero?.classList.add("no-cover");
+  function showPlaceholder(message, canRetry) {
     figure.classList.add("hidden");
     figure.classList.remove("is-loaded");
+    placeholder.hidden = false;
+    setText("heroCaptionTitle", message);
+    setText("heroCaptionLoc", "");
+    retry.hidden = !canRetry;
+    retry.disabled = false;
+    retry.textContent = "Try again";
+  }
+
+  controls.hidden = pool.length < 2;
+  if (!pool.length) {
+    state.heroPhotoId = null;
+    img.onload = img.onerror = null;
     img.removeAttribute("src");
-    if (caption) caption.setAttribute("hidden", "");
-    updateSocialImage(defaultSocialImageUrl());
+    showPlaceholder(state.loadFailed ? "Photographs couldn’t load." : "No photographs yet.", state.loadFailed);
     return;
   }
 
-  hero?.classList.remove("no-cover");
+  let index = pool.findIndex(photo => photo.id === state.heroPhotoId);
+  if (index < 0) index = Math.floor(Math.random() * pool.length);
+  index = (index + step + pool.length) % pool.length;
+  const cover = pool[index];
+  state.heroPhotoId = cover.id;
   const title = cover.title || titleize(cover.cloudinaryId) || "Untitled";
+  const place = publicLocation(cover.location) || cover.series;
+  setText("heroCount", [index + 1, pool.length].map(n => String(n).padStart(2, "0")).join(" / "));
+  setText("heroCaptionTitle", title);
+  setText("heroCaptionLoc", place || "");
+  retry.hidden = true;
+  placeholder.hidden = true;
   figure.classList.remove("hidden", "is-loaded");
+  figure.setAttribute("aria-label", "Open featured photograph, " + title + ", " + (index + 1) + " of " + pool.length);
   img.onload = () => figure.classList.add("is-loaded");
-  img.onerror = () => figure.classList.add("is-loaded");
-  img.src = cloudinaryUrl(cover.cloudinaryId, "w_1800,q_80,f_auto");
-  img.alt = cover.title ? `Featured photograph: ${cover.title}` : "Featured photograph";
-
-  if (caption) {
-    if (capTitle) capTitle.textContent = title;
-    if (capLoc) {
-      const loc = publicLocation(cover.location);
-      capLoc.textContent = loc;
-      capLoc.style.display = loc ? "" : "none";
-    }
-    caption.removeAttribute("hidden");
-  }
-
-  // Reveal immediately if the image is already cached/complete.
+  img.onerror = () => showPlaceholder("This photograph couldn’t load.", true);
+  img.alt = title;
+  img.src = viewerImageUrl(cover, "w_1800,q_80,f_auto", retryImage);
   if (img.complete && img.naturalWidth) figure.classList.add("is-loaded");
+}
 
-  updateSocialImage(cloudinaryUrl(cover.cloudinaryId, "w_1200,q_80,f_auto"));
+function stepHero(step) {
+  renderHero(step);
+  updateViewMeta();
 }
 
 function renderContactBackdrop() {
@@ -1864,6 +1930,8 @@ function renderContactBackdrop() {
   if (!bg || !section) return;
 
   const withImage = state.photos.filter(photo => photo.cloudinaryId);
+  bg.style.backgroundImage = "";
+  section.classList.remove("is-loaded");
   if (!withImage.length) return;
 
   const starred = withImage.filter(photo => photo.starred);
@@ -1882,10 +1950,10 @@ function renderContactBackdrop() {
   const url = cloudinaryUrl(choice.cloudinaryId, "w_1800,q_70,f_auto");
   const pre = new Image();
   pre.onload = () => {
+    if (state.contactPhotoId !== choice.id || !state.photos.includes(choice)) return;
     bg.style.backgroundImage = `url("${url}")`;
     section.classList.add("is-loaded");
   };
-  pre.onerror = () => section.classList.add("is-loaded");
   pre.src = url;
 }
 
@@ -1927,7 +1995,7 @@ function initRightNow() {
   if (figure && !figure.dataset.bound) {
     figure.dataset.bound = "1";
     figure.addEventListener("click", () => {
-      if (state.heroPhotoId) openDetail(state.heroPhotoId);
+      if (state.heroPhotoId) openDetail(state.heroPhotoId, { opener: figure });
     });
   }
 
@@ -2054,7 +2122,7 @@ async function refresh() {
     console.error("Could not load portfolio photos", photosResult.reason);
     state.photos = state.photos || [];
     state.loadFailed = true;
-    setStatus("Could not load portfolio. Check your connection and refresh.");
+    setStatus("Photographs could not be loaded. Try again in the gallery.");
   }
 
   if (albumsResult.status === "fulfilled") {
@@ -2204,20 +2272,74 @@ function buildAlbumGroups(photos, albums) {
     });
 }
 
+// Disabling a focused control otherwise sends keyboard focus back to the page.
+function syncNavigationPair(previous, next, atStart, atEnd) {
+  const focused = document.activeElement;
+  previous.disabled = atStart;
+  next.disabled = atEnd;
+  if (focused === previous && atStart && !atEnd) next.focus({ preventScroll: true });
+  if (focused === next && atEnd && !atStart) previous.focus({ preventScroll: true });
+}
+
+// Use the actual scroll limits so the controls also work after touch scrolling.
+function syncSeriesControls() {
+  const strip = document.querySelector("#seriesWrap .series-grid");
+  const controls = document.getElementById("seriesControls");
+  const limit = strip ? strip.scrollWidth - strip.clientWidth : 0;
+  controls.hidden = limit < 2;
+  if (controls.hidden) return;
+  syncNavigationPair(document.getElementById("seriesPrev"), document.getElementById("seriesNext"),
+    strip.scrollLeft < 1, strip.scrollLeft >= limit - 1);
+}
+
+function stepSeries(direction) {
+  const strip = document.querySelector("#seriesWrap .series-grid");
+  if (!strip || strip.children.length < 2) return;
+  const step = strip.children[1].offsetLeft - strip.children[0].offsetLeft;
+  strip.scrollBy({ left: direction * step, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+}
+
+function handleArchiveImageError(event) {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement)) return;
+  const brick = img.closest(".photo-brick");
+  if (brick) {
+    brick.classList.add("unavailable");
+    brick.setAttribute("aria-label", "Open " + img.alt + " · Preview unavailable");
+  }
+  const tile = img.closest(".series-tile");
+  if (tile) tile.classList.add("no-cover");
+  const project = img.closest(".project-spotlight");
+  if (project) project.classList.add("no-cover");
+  if (img.id === "aboutPhoto") document.getElementById("aboutFigure").hidden = true;
+}
+
 function renderSeries() {
   const groups = state.albumGroups;
   const wrap = document.getElementById("seriesWrap");
 
+  const unavailable = state.loadFailed && !state.photos.length;
+  const combined = unavailable && !state.ownerMode;
+  document.getElementById("collections").classList.toggle("unavailable", combined);
+  setText("galleryNumber", combined ? "01–02" : "02");
+  setText("galleryHeading", combined ? "Collections & work" : "Selected work");
+  if (unavailable) {
+    wrap.className = "";
+    wrap.replaceChildren();
+    syncSeriesControls();
+    return;
+  }
   if (!groups.length) {
     wrap.className = "stagger";
     wrap.innerHTML = `<div class="empty-placeholder">Collections appear as the archive grows${state.ownerMode ? ', or create one above.' : '.'}</div>`;
+    syncSeriesControls();
     return;
   }
 
   wrap.className = "";
   wrap.innerHTML = `<div class="series-grid">${groups.map(group => {
     const bgLayer = group.cover
-      ? `<div class="series-tile-bg" style="background-image:url('${cloudinaryUrl(group.cover, "w_700,q_auto,f_auto")}')"></div><div class="series-tile-cover-overlay"></div>`
+      ? `<img class="series-tile-bg" src="${escA(cloudinaryUrl(group.cover, "w_700,q_auto,f_auto"))}" alt="" loading="lazy" decoding="async" /><div class="series-tile-cover-overlay"></div>`
       : "";
     const editBtn = state.ownerMode
       ? `<button type="button" class="btn-quiet album-edit-btn" data-album-edit="${escA(group.name)}">Edit</button>`
@@ -2240,6 +2362,8 @@ function renderSeries() {
         </div>
       </div>`;
   }).join("")}</div>`;
+  wrap.firstElementChild.addEventListener("scroll", syncSeriesControls, { passive: true });
+  syncSeriesControls();
 }
 
 function renderNavAlbums() {
@@ -2278,7 +2402,10 @@ function renderFilters() {
     ? `<button type="button" class="chip starred-chip ${isStarred ? "active" : ""}" data-starred-filter="1" aria-pressed="${isStarred ? "true" : "false"}">Featured (${starredCount})</button>`
     : "";
 
-  document.getElementById("filterPills").innerHTML = albumChips + starChip;
+  const pills = document.getElementById("filterPills");
+  const hadFocus = pills.contains(document.activeElement);
+  pills.innerHTML = albumChips + starChip;
+  if (hadFocus) pills.querySelector(".active")?.focus({ preventScroll: true });
 }
 
 function renderProjectIntro() {
@@ -2367,6 +2494,9 @@ function renderProjectIntro() {
 function renderGallery() {
   const photos = filtered();
   const wrap = document.getElementById("galleryWrap");
+  document.getElementById("galleryControls").hidden = !state.photos.length;
+  setText("resultCount", state.photos.length
+    ? photos.length + (photos.length === 1 ? " photograph" : " photographs") : "");
 
   if (!photos.length) {
     const noPhotos = state.photos.length === 0;
@@ -2375,13 +2505,13 @@ function renderGallery() {
       wrap.innerHTML = `
         <div class="empty">
           <h3>The archive didn't load.</h3>
-          <p>Something between you and the server hiccuped. The photographs are still there.</p>
-          <div class="empty-actions"><button type="button" class="btn" data-retry-load="1">Try again</button></div>
+          <p>Try again or get in touch with Anh.</p>
+          <div class="empty-actions"><button type="button" class="btn" data-retry-load="1">Try again</button><a class="btn-ghost" href="#contact">Contact</a></div>
         </div>`;
       return;
     }
 
-    const viewingCollection = state.activeAlbum !== "all" && state.activeAlbum !== "starred";
+    const viewingCollection = !state.searchQ && state.activeAlbum !== "all" && state.activeAlbum !== "starred";
     const title = noPhotos
       ? "Selected work is on the way."
       : viewingCollection
@@ -2442,15 +2572,17 @@ function setActiveAlbum(albumName, { scrollIntoView = false, historyMode = "push
   renderGallery();
   updateViewMeta();
   if (scrollIntoView) {
+    document.getElementById("gallery").focus({ preventScroll: true });
     document.getElementById("gallery").scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }
 }
 
 function resetGallery() {
   setActiveAlbum("all");
+  document.getElementById("searchInput").focus();
 }
 
-function openDetail(id, { historyMode = "push" } = {}) {
+function openDetail(id, { historyMode = "push", opener } = {}) {
   const photo = state.photos.find(item => item.id === id);
   if (!photo) return;
   if (!filtered().some(item => item.id === id)) {
@@ -2467,11 +2599,11 @@ function openDetail(id, { historyMode = "push" } = {}) {
     photoEntry: historyMode === "push" || Boolean(history.state?.portfolioPhotoEntry)
   });
   renderDetail(photo);
-  openOverlay("detailOverlay");
+  openOverlay("detailOverlay", opener);
   updateViewMeta();
 }
 
-function renderDetail(photo) {
+function renderDetail(photo, { retryImage = false } = {}) {
   const photos = filtered();
   const index = photos.findIndex(item => item.id === photo.id);
   const image = document.getElementById("detailImg");
@@ -2483,16 +2615,19 @@ function renderDetail(photo) {
   descEl.textContent = photo.description || "";
   descEl.style.display = photo.description ? "" : "none";
 
-  const detailSrc = cloudinaryUrl(photo.cloudinaryId, "w_2000,q_auto,f_auto");
+  const detailSrc = viewerImageUrl(photo, "w_2000,q_auto,f_auto", retryImage);
   image.alt = photo.title ? `Photograph: ${photo.title}` : "Photograph";
+  const imageError = document.getElementById("detailError");
+  imageError.hidden = true;
   image.style.opacity = "0";
   image.onload = () => { image.style.opacity = "1"; };
-  image.onerror = () => { image.style.opacity = "1"; };
+  image.onerror = () => { imageError.hidden = false; };
   if (detailSrc) {
     image.src = detailSrc;
+    if (image.complete && image.naturalWidth) image.style.opacity = "1";
   } else {
     image.removeAttribute("src");
-    image.style.opacity = "1";
+    imageError.hidden = false;
   }
 
   const tags = [
@@ -2531,8 +2666,8 @@ function renderDetail(photo) {
   document.getElementById("detailMeta").innerHTML = meta.map(([key, value]) => `
     <div class="meta-cell"><div class="meta-k">${esc(key)}</div><div class="meta-v">${esc(value)}</div></div>`).join("");
 
-  document.getElementById("prevBtn").disabled = index <= 0;
-  document.getElementById("nextBtn").disabled = index < 0 || index >= photos.length - 1;
+  syncNavigationPair(document.getElementById("prevBtn"), document.getElementById("nextBtn"),
+    index <= 0, index < 0 || index >= photos.length - 1);
 
   if (state.ownerMode) {
     const starred = photo.starred;
@@ -2925,6 +3060,15 @@ function isPlaceholderInstagram(url) {
   } catch (_) {
     return true;
   }
+}
+
+function viewerImageUrl(photo, transforms, retryImage) {
+  const src = cloudinaryUrl(photo.cloudinaryId, transforms);
+  if (!retryImage || !src) return src;
+  // WebKit can reuse a failed image response when the exact URL is reassigned.
+  const url = new URL(src);
+  url.searchParams.set("retry", String(Date.now()));
+  return url.href;
 }
 
 function cloudinaryUrl(filePath, transforms) {
