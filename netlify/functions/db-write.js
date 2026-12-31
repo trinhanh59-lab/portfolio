@@ -1,17 +1,70 @@
-const crypto = require("crypto");
+const { isRecord, readObject, reply, validSession } = require("../owner.js");
 
-// Authenticated write proxy for Supabase. The browser never holds a key that
-// can write; all writes are funneled through here after session verification.
-// The service role key bypasses RLS, so this function is deliberately narrow:
-// two tables, three operations, one filter column each.
-
-const ALLOWED = {
-  photos: { filterKey: "id" },
-  albums: { filterKey: "name" }
-};
+// The service key bypasses row-level security. Limit the proxy to typed,
+// single-row writes with one fixed filter column per table.
 const FETCH_TIMEOUT_MS = 15000;
 const IMAGEKIT_CLEANUP_TIMEOUT_MS = 2500;
 const READ_PAGE_SIZE = 1000;
+const MAX_BODY_BYTES = 200000;
+
+const text = value => typeof value === "string" && !value.includes("\0");
+const photoId = value => text(value) && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(value);
+const albumName = value => text(value) && value.trim().length > 0;
+const TABLES = {
+  photos: {
+    key: "id",
+    order: "order_timestamp.desc,id.asc",
+    fields: {
+      id: photoId,
+      cloudinary_id: value => value === null || text(value),
+      title: text, description: text, series: text, date_taken: text, location: text,
+      coordinates: text, camera: text, lens: text, aperture: text, shutter_speed: text,
+      iso: text, focal_length: text, uploaded_at: text, tags: text,
+      order_timestamp: Number.isSafeInteger,
+      starred: value => typeof value === "boolean"
+    }
+  },
+  albums: {
+    key: "name",
+    order: "sort_order.asc,name.asc",
+    fields: {
+      name: albumName, description: text, cover_cloudinary_id: text,
+      sort_order: value => Number.isInteger(value) && value >= 0 && value <= 2147483647
+    }
+  }
+};
+const OPERATIONS = {
+  select: ["table", "op"],
+  publish: ["table", "op", "row"],
+  upsert: ["table", "op", "row"],
+  patch: ["table", "op", "filterValue", "row"],
+  delete: ["table", "op", "filterValue"]
+};
+
+function validationError(payload) {
+  const { table, op, row, filterValue } = payload;
+  if (!text(table) || !Object.hasOwn(TABLES, table)) return "Unknown table.";
+  if (!text(op) || !Object.hasOwn(OPERATIONS, op)) return "Unknown operation.";
+  const required = OPERATIONS[op];
+  if (Object.keys(payload).length !== required.length || !required.every(key => Object.hasOwn(payload, key))) {
+    return "Unexpected request fields.";
+  }
+  const { key, fields } = TABLES[table];
+  if (required.includes("filterValue") && !fields[key](filterValue)) return "Invalid record identifier.";
+  if (!required.includes("row")) return null;
+  if (!isRecord(row) || Object.keys(row).length === 0) return "Expected a single record.";
+  if (op === "patch" && Object.hasOwn(row, key)) return "A record identifier cannot be changed.";
+  if (op !== "patch" && !Object.hasOwn(row, key)) return "Missing record identifier.";
+  if (!Object.entries(row).every(([name, value]) => Object.hasOwn(fields, name) && fields[name](value))) {
+    return "Invalid record fields or types.";
+  }
+  if (op === "publish") {
+    if (table !== "photos" || Object.hasOwn(row, "tags")) return "Expected a photograph.";
+    const validPath = ["jpg", "jpeg", "webp"].some(ext => row.cloudinary_id === `/portfolio/${row.id}.${ext}`);
+    if (!validPath) return "The uploaded file does not match this photograph.";
+  }
+  return null;
+}
 
 function supabaseHeaders(key) {
   const headers = {
@@ -26,44 +79,48 @@ function supabaseHeaders(key) {
   return headers;
 }
 
-async function fetchWithTimeout(url, init = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    const response = await fetch(url, { ...init, signal: controller.signal });
-    const body = await response.arrayBuffer();
-    return new Response(body.byteLength ? body : null, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: response.headers
+// Do not expose upstream diagnostics or treat a service-key error as an
+// expired owner login. Only this function's own session check returns 401.
+function databaseFailure(status) {
+  if (status === 429) return reply(429, "The archive is busy. Please try again shortly.");
+  if (status === 400 || status === 409 || status === 413 || status === 422) {
+    return reply(status, "The archive rejected these details. Check them and try again.");
+  }
+  return reply(502, "The archive could not confirm this request. Please try again.");
+}
+
+async function readRows(url, table, headers, signal) {
+  const rows = [];
+  const seen = new Set();
+  let total;
+  while (true) {
+    const start = rows.length;
+    const range = `${start}-${start + READ_PAGE_SIZE - 1}`;
+    const res = await fetch(`${url}?select=*&order=${table.order}`, {
+      headers: { ...headers, Range: range, ...(start === 0 ? { Prefer: "count=exact" } : {}) },
+      signal
     });
-  } finally {
-    clearTimeout(timer);
+    if (!res.ok) return databaseFailure(res.status);
+    const page = await res.json();
+    if (!Array.isArray(page) || page.length > READ_PAGE_SIZE) return databaseFailure();
+    for (const row of page) {
+      const id = row?.[table.key];
+      if (!text(id) || !id || seen.has(id)) return databaseFailure();
+      seen.add(id);
+      rows.push(row);
+    }
+    // Supabase can cap a page below the requested range. Honour its count
+    // when available, including when the total is an exact multiple of 1000.
+    const count = /\/(\d+)$/.exec(res.headers.get("content-range") || "");
+    if (count) total = Number(count[1]);
+    if (total === undefined) {
+      if (page.length < READ_PAGE_SIZE) break;
+    } else {
+      if (rows.length === total) break;
+      if (!page.length || rows.length > total) return databaseFailure();
+    }
   }
-}
-
-function verifySessionToken(token, secret) {
-  if (typeof token !== "string" || !token.includes(".")) return false;
-  const [expiryStr, sig] = token.split(".");
-  const expiry = Number(expiryStr);
-  if (!Number.isFinite(expiry) || expiry < Date.now()) return false;
-
-  const expected = crypto.createHmac("sha256", secret).update(String(expiry)).digest("hex");
-  let sigBuf, expectedBuf;
-  try {
-    sigBuf = Buffer.from(sig, "hex");
-    expectedBuf = Buffer.from(expected, "hex");
-  } catch {
-    return false;
-  }
-  if (sigBuf.length !== expectedBuf.length) return false;
-  return crypto.timingSafeEqual(sigBuf, expectedBuf);
-}
-
-function bearerTokenFromHeaders(headers) {
-  const auth = headers?.authorization || headers?.Authorization || "";
-  const match = /^Bearer\s+(.+)$/i.exec(auth);
-  return match ? match[1] : null;
+  return reply(200, rows);
 }
 
 // Best-effort removal of the stored image when its photo row is deleted. The
@@ -72,6 +129,7 @@ function bearerTokenFromHeaders(headers) {
 async function deleteImageKitFile(filePath) {
   const key = process.env.IMAGEKIT_PRIVATE_KEY;
   if (!key || !filePath) return "skipped";
+  if (!/^\/portfolio\/[A-Za-z0-9_-]+\.(?:jpe?g|webp|png)$/i.test(filePath)) return "skipped";
   const auth = "Basic " + Buffer.from(`${key}:`).toString("base64");
   const name = filePath.split("/").pop();
   const controller = new AbortController();
@@ -82,14 +140,11 @@ async function deleteImageKitFile(filePath) {
       { headers: { Authorization: auth }, signal: controller.signal }
     );
     if (!search.ok) return "search_failed";
-    let files;
-    try {
-      files = await search.json();
-    } catch {
-      return "invalid_response";
-    }
-    const match = Array.isArray(files) ? files.find(f => f.filePath === filePath) : null;
+    const files = await search.json();
+    if (!Array.isArray(files)) return "invalid_response";
+    const match = files.find(file => file?.filePath === filePath);
     if (!match) return "not_found";
+    if (!text(match.fileId) || !/^[A-Za-z0-9_-]+$/.test(match.fileId)) return "invalid_response";
     const removal = await fetch(`https://api.imagekit.io/v1/files/${match.fileId}`, {
       method: "DELETE",
       headers: { Authorization: auth },
@@ -98,158 +153,100 @@ async function deleteImageKitFile(filePath) {
     return removal.ok ? "deleted" : "delete_failed";
   } catch (err) {
     if (controller.signal.aborted) return "timed_out";
-    throw err;
+    return err instanceof SyntaxError ? "invalid_response" : "failed";
   } finally {
     clearTimeout(timer);
   }
 }
 
-exports.handler = async (event) => {
-  if (event.httpMethod !== "POST") {
-    return { statusCode: 405, body: "Method Not Allowed" };
+async function confirmDelete(result) {
+  // A successful DELETE may already have committed. Never turn a cleanup
+  // problem into a failed database delete or remove an unconfirmed file.
+  if (!Array.isArray(result) || result.length > 1 ||
+      (result.length && !isRecord(result[0]))) {
+    return reply(200, { database: "completed", imageCleanup: "unknown" });
   }
+  if (!result.length) return reply(200, { database: "not_found", imageCleanup: "not_needed" });
+  const path = result[0].cloudinary_id;
+  if (path === null || path === "") return reply(200, { database: "deleted", imageCleanup: "not_needed" });
+  const imageCleanup = text(path) ? await deleteImageKitFile(path) : "unknown";
+  return reply(200, { database: "deleted", imageCleanup });
+}
+
+async function writeRow(url, payload, headers, signal) {
+  const { table, op, row, filterValue } = payload;
+  const photoDelete = op === "delete" && table === "photos";
+  const init = { headers, signal };
+  if (op === "publish" || op === "upsert") {
+    init.method = "POST";
+    headers.Prefer = "resolution=merge-duplicates";
+    if (op === "publish") {
+      // Repeating an unconfirmed request uses the same primary key and
+      // returns only the two fields needed to confirm the link to storage.
+      url += "?on_conflict=id&select=id,cloudinary_id";
+      headers.Prefer += ",return=representation";
+    }
+  } else {
+    url += `?${TABLES[table].key}=eq.${encodeURIComponent(filterValue)}`;
+    init.method = op === "patch" ? "PATCH" : "DELETE";
+    headers.Prefer = photoDelete ? "return=representation" : "return=minimal";
+    if (photoDelete) url += "&select=cloudinary_id";
+  }
+  if (row) init.body = JSON.stringify(row);
+  const res = await fetch(url, init);
+  if (!res.ok || ![200, 201, 204].includes(res.status)) return databaseFailure(res.status);
+  const raw = await res.text();
+  let result = null;
+  if (raw.trim()) {
+    try {
+      result = JSON.parse(raw);
+    } catch {
+      if (!photoDelete) return databaseFailure();
+    }
+  }
+  if (photoDelete) return confirmDelete(result);
+  if (op === "publish") {
+    if (!Array.isArray(result) || result.length !== 1 ||
+        result[0]?.id !== row.id || result[0]?.cloudinary_id !== row.cloudinary_id) {
+      return reply(502, "The archive could not confirm this photograph. Retry the same upload.");
+    }
+    return reply(200, { saved: true, id: row.id, cloudinary_id: row.cloudinary_id });
+  }
+  // Legacy operations request no representation. A blank response is normal.
+  if (raw.trim() && (!isRecord(result) || Object.keys(result).length)) return databaseFailure();
+  return reply(200, {});
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod !== "POST") return reply(405, "Method Not Allowed");
 
   const sessionSecret = process.env.SESSION_SECRET;
   const supabaseUrl = process.env.SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const missingEnv = [
-    ["SESSION_SECRET", sessionSecret],
-    ["SUPABASE_URL", supabaseUrl],
-    ["SUPABASE_SERVICE_ROLE_KEY", serviceKey]
-  ].filter(([, value]) => !value).map(([name]) => name);
-  if (missingEnv.length) {
-    console.error(`db-write missing environment variables: ${missingEnv.join(", ")}`);
-    return { statusCode: 500, body: "Server not configured" };
-  }
+  if (!sessionSecret || !supabaseUrl || !serviceKey) return reply(500, "Server not configured");
+  if (!validSession(event.headers, sessionSecret)) return reply(401, "Unauthorized");
 
-  if (!verifySessionToken(bearerTokenFromHeaders(event.headers), sessionSecret)) {
-    return { statusCode: 401, body: "Unauthorized" };
-  }
+  const { data, error } = readObject(event, MAX_BODY_BYTES);
+  if (error) return error;
+  const problem = validationError(data);
+  if (problem) return reply(400, problem);
 
-  if ((event.body || "").length > 200000) {
-    return { statusCode: 413, body: "Payload too large" };
-  }
-
-  let payload;
-  try {
-    payload = JSON.parse(event.body || "{}");
-  } catch {
-    return { statusCode: 400, body: "Invalid JSON" };
-  }
-
-  const { table, op, filterValue, row } = payload;
-  const tableCfg = ALLOWED[table];
-  if (!tableCfg) return { statusCode: 400, body: "Unknown table" };
-
+  const url = `${supabaseUrl.replace(/\/+$/, "")}/rest/v1/${data.table}`;
   const headers = supabaseHeaders(serviceKey);
-
-  let url = `${supabaseUrl}/rest/v1/${table}`;
-  let init;
-
-  // Owner-only full read. The anon key can no longer see private columns
-  // (coordinates), so owner mode fetches complete rows through this path.
-  if (op === "select") {
-    const order = table === "photos" ? "order_timestamp.desc" : "sort_order.asc,name.asc";
-    const rows = [];
-    let start = 0;
-    while (true) {
-      const end = start + READ_PAGE_SIZE - 1;
-      const readRes = await fetchWithTimeout(`${url}?select=*&order=${order}`, {
-        headers: { ...headers, "Range": `${start}-${end}` }
-      });
-      const readText = await readRes.text();
-      if (!readRes.ok) {
-        return { statusCode: readRes.status, body: readText || "Database error" };
-      }
-
-      let page;
-      try {
-        page = JSON.parse(readText || "[]");
-      } catch {
-        return { statusCode: 502, body: "Invalid database response" };
-      }
-      if (!Array.isArray(page)) return { statusCode: 502, body: "Invalid database response" };
-      rows.push(...page);
-      if (page.length < READ_PAGE_SIZE) break;
-      start += page.length;
+  // Keep a single deadline across response bodies and all read pages.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+  try {
+    if (data.op === "select") {
+      return await readRows(url, TABLES[data.table], headers, controller.signal);
     }
-    return {
-      statusCode: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      body: JSON.stringify(rows)
-    };
-  }
-
-  if (op === "upsert") {
-    if (!row || typeof row !== "object") return { statusCode: 400, body: "Missing row" };
-    init = {
-      method: "POST",
-      headers: { ...headers, "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify(row)
-    };
-  } else if (op === "patch") {
-    if (!row || typeof row !== "object") return { statusCode: 400, body: "Missing row" };
-    if (typeof filterValue !== "string" || !filterValue) return { statusCode: 400, body: "Missing filter" };
-    url += `?${tableCfg.filterKey}=eq.${encodeURIComponent(filterValue)}`;
-    init = {
-      method: "PATCH",
-      headers: { ...headers, "Prefer": "return=minimal" },
-      body: JSON.stringify(row)
-    };
-  }
-
-  let isPhotoDelete = false;
-
-  if (op === "delete") {
-    if (typeof filterValue !== "string" || !filterValue) return { statusCode: 400, body: "Missing filter" };
-    isPhotoDelete = table === "photos";
-    url += `?${tableCfg.filterKey}=eq.${encodeURIComponent(filterValue)}`;
-    if (isPhotoDelete) url += "&select=cloudinary_id";
-    init = {
-      method: "DELETE",
-      headers: isPhotoDelete ? { ...headers, "Prefer": "return=representation" } : headers
-    };
-  } else if (!init) {
-    return { statusCode: 400, body: "Unknown op" };
-  }
-
-  const res = await fetchWithTimeout(url, init);
-  const text = await res.text();
-  if (!res.ok) {
-    return { statusCode: res.status, body: text || "Database error" };
-  }
-
-  if (isPhotoDelete) {
-    let deletedRows = null;
-    try {
-      deletedRows = JSON.parse(text || "[]");
-    } catch {
-      // Supabase returned success, so the delete completed even if its
-      // representation was malformed. Do not turn that commit into a 5xx.
+    return await writeRow(url, data, headers, controller.signal);
+  } catch (err) {
+    if (controller.signal.aborted || err?.name === "AbortError" || err?.name === "TimeoutError") {
+      return reply(504, "The archive took too long to respond. Please retry the same request.");
     }
-
-    const database = Array.isArray(deletedRows)
-      ? (deletedRows.length ? "deleted" : "not_found")
-      : "completed";
-    const parsedRepresentation = Array.isArray(deletedRows);
-    const pendingImagePath = parsedRepresentation ? deletedRows[0]?.cloudinary_id || "" : "";
-    let imageCleanup = parsedRepresentation
-      ? (pendingImagePath ? "failed" : "not_needed")
-      : "unknown";
-    if (pendingImagePath) {
-      try {
-        imageCleanup = await deleteImageKitFile(pendingImagePath);
-      } catch (err) {
-        console.error("ImageKit cleanup failed", err);
-      }
-    }
-
-    return {
-      statusCode: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      body: JSON.stringify({ database, imageCleanup })
-    };
+    return databaseFailure();
+  } finally {
+    clearTimeout(timer);
   }
-
-  return { statusCode: 200, headers: { "Content-Type": "application/json" }, body: text || "{}" };
 };

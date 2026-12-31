@@ -1,4 +1,5 @@
 import { access, readFile, readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
@@ -21,6 +22,8 @@ const [html, app, netlifyConfig] = await Promise.all([
 
 for (const path of [
   "app.js",
+  "photo-files.js",
+  "netlify/owner.js",
   "netlify/functions/db-write.js",
   "netlify/functions/imagekit-auth.js",
   "netlify/functions/verify-owner.js"
@@ -49,6 +52,14 @@ for (const path of localAssets) {
 }
 
 const [styles, type] = await Promise.all([read("styles.css"), read("fonts/type.css")]);
+for (const [filename, checksum] of [
+  ["exifr-7.1.3.js", "2bd05117781c12ddd965dee846de3b3f986b5ecb4c7f6a78f2d2ec1db7c65ae7"],
+  ["heic2any-0.0.4.js", "0963cfa50e9e1e7e6af929a40a81e3e898a673f1270eafa6917dd137e4968164"]
+]) {
+  const bytes = await readFile(new URL("vendor/" + filename, root));
+  assert(createHash("sha256").update(bytes).digest("hex") === checksum, "Unexpected photo tool version: " + filename);
+  assert(!html.includes(filename), "Visitors should not preload owner libraries");
+}
 const fontFiles = [...type.matchAll(/url\(\.\/(.+?\.woff2)\)/g)].map(match => "fonts/" + match[1]);
 assert(fontFiles.length > 0, "Self-hosted fonts are missing");
 for (const path of fontFiles) await access(new URL(path, root));
@@ -66,7 +77,8 @@ assert(netlifyConfig.includes('functions = "netlify/functions"'), "Owner functio
 if (process.argv.includes("--dist")) {
   const dist = new URL("dist/", root);
   const expected = new Set([
-    "index.html", "styles.css", "app.js", "social-preview.png", "viewfinder.svg", "fonts/type.css",
+    "index.html", "styles.css", "app.js", "photo-files.js",
+    "vendor/exifr-7.1.3.js", "vendor/heic2any-0.0.4.js", "vendor/exifr-LICENSE.txt", "vendor/heic2any-LICENSE.txt", "social-preview.png", "viewfinder.svg", "fonts/type.css",
     ...fontFiles, ...["dm-sans", "dm-mono", "cormorant", "caveat"].map(name => "fonts/" + name + "-LICENSE.txt")
   ]);
   for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
@@ -99,13 +111,15 @@ const publicColumns = app.match(/const SB_PUBLIC_COLS = "([^"]+)"/)?.[1]?.split(
 assert(!publicColumns.includes("coordinates"), "Public photo query exposes coordinates");
 assert(!publicColumns.includes("tags"), "Public photo query exposes private tags");
 assert(!app.includes("SUPABASE_SERVICE_ROLE_KEY"), "Service-role variable leaked into browser code");
-assert(app.includes("const IMAGEKIT_UPLOAD_TIMEOUT_MS = 60000"), "ImageKit upload timeout is missing");
+assert(app.includes("const IMAGEKIT_UPLOAD_TIMEOUT_MS = 120000"), "ImageKit upload timeout is missing");
 assert(
   /fetchWithTimeout\(\s*IMAGEKIT_UPLOAD_URL,[\s\S]*?IMAGEKIT_UPLOAD_TIMEOUT_MS\s*\)/.test(app),
   "ImageKit upload does not use its bounded timeout"
 );
-assert(app.includes('typeof data?.filePath !== "string"'), "ImageKit upload accepts a missing file path");
-assert(app.includes("First error: ${failureMessages[0]}"), "Upload failures lose their actionable reason");
+assert(app.includes('data?.filePath !== "/portfolio/" + ikName'), "ImageKit must confirm the exact path");
+assert(app.includes("photo.error = err.message") && app.includes("esc(draft.error)"), "Upload failures lose their actionable reason");
+assert(app.includes('hash !== "#upload"') && html.includes('id="ownerBtnLabel">Upload photos'), "Missing upload entry point");
+assert(html.includes('id="uploadInput"') && html.includes("multiple hidden"), "Upload selection must allow batches");
 assert(netlifyConfig.includes('from = "/api/*"'), "Netlify API redirect is missing");
 assert(netlifyConfig.includes("X-Content-Type-Options"), "Baseline security headers are missing");
 assert(app.includes('location: "Houston, Texas"'), "Public location is not based in Houston");
@@ -230,41 +244,87 @@ const filters = vm.createContext({
     ]
   }
 });
-const filterFunctions = ["str", "publicLocation", "searchTerm", "filtered", "viewerScope", "parseCoordinates"];
+const filterFunctions = ["str", "titleize", "publicLocation", "containsCoordinates", "cleanPhotoText", "buildExifLocation",
+  "searchTerm", "filtered", "viewerScope", "parseCoordinates", "isArchiveFilter"];
 const coordinatesPattern = app.match(/^const COORD_ONLY = .*$/m)?.[0];
 assert(coordinatesPattern, "Coordinate filter missing");
 new vm.Script(coordinatesPattern + "\n" + applicationFunctions(filterFunctions)).runInContext(filters);
 assert(filters.searchTerm(" Đà Nẵng ") === "da nang", "Location search lost its accent handling");
+assert(filters.titleize("Chiều-ở-Đà-Nẵng.jpg") === "Chiều ở Đà Nẵng", "Vietnamese photo title changed case");
+assert(filters.titleize("münchen.jpg") === "München", "Filename accents changed case");
+assert(filters.isArchiveFilter("all") && filters.isArchiveFilter("starred") && !filters.isArchiveFilter("Vietnam"),
+  "Archive filter names could collide with collections");
 assert(filters.publicLocation("12.345, -67.890") === "", "GPS pair is displayed as a place");
+assert(filters.publicLocation("Lookout, 12.5, -45.75, Vietnam") === "", "GPS embedded in a place label");
+assert(filters.buildExifLocation({ Location: "12.5, -45.75", City: "Test City", Country: "Test Region" }) === "Test City, Test Region", "Location lost a city or published GPS");
+assert(filters.publicLocation("Pier 14, San Francisco") === "Pier 14, San Francisco", "Valid place was rejected");
 assert(!filters.parseCoordinates("100, 200") && !filters.parseCoordinates("invalid"), "Invalid coordinates accepted");
 assert(filters.filtered(filters.viewerScope("dock")).length === 1, "Matching photo lost the search");
 assert(filters.filtered(filters.viewerScope("walk")).length === 2, "Nonmatching photo lost its collection");
 assert(filters.filtered(filters.viewerScope("tower")).length === 3, "Featured photo is stuck in another collection");
 assert(filters.filtered().length === 1 && filters.state.searchQ === "da nang", "Viewer changed the background gallery");
 
-// Use minimal file signatures to test the upload types without sending data.
-const uploads = vm.createContext({ File, COMPRESS_THRESH: 8 });
-new vm.Script(applicationFunctions(["imageFormat", "prepareFile"])).runInContext(uploads);
-for (const [signature, format, extension] of [
-  [[0xff, 0xd8, 0xff], "jpeg", "jpg"],
-  [Buffer.from("RIFF....WEBP"), "webp", "webp"]
-]) {
-  const file = new File([Uint8Array.from(signature)], "input.unknown");
-  assert(await uploads.imageFormat(file) === format, "Wrong file format detected");
-  const { preparedFile, keptOriginalBytes } = await uploads.prepareFile(file, format);
-  assert(keptOriginalBytes && preparedFile.name === `input.${extension}`
-    && preparedFile.type === `image/${format}`, `Incorrect ${format} file metadata`);
+// Synthetic container tests exercise the file pipeline without accessing
+// anyone's photographs. Browser interaction tests use actual image decoders.
+const uploads = vm.createContext({ File, Blob, Uint8Array, DataView, setTimeout, clearTimeout });
+new vm.Script(await read("photo-files.js"), { filename: "photo-files.js" }).runInContext(uploads);
+async function expectFailure(promise, pattern) {
+  try {
+    await promise;
+  } catch (error) {
+    assert(pattern.test(error.message), "Unexpected upload error: " + error.message);
+    return;
+  }
+  throw new Error("Invalid upload succeeded.");
 }
-const invalidFile = new File(["unsupported"], "example.jpg", { type: "image/jpeg" });
-await uploads.imageFormat(invalidFile).then(
-  () => { throw new Error("A misleading filename was accepted"); },
-  error => assert(error.message.includes("JPEG"), "Unclear response to unsupported files")
-);
+const clean = Buffer.from([255,216,255,218,0,2,13,255,0,255,209,11,255,217]);
+const privateSegment = Buffer.from([255,225,0,5,71,80,83]);
+const withExif = Buffer.concat([clean.subarray(0,2), privateSegment, clean.subarray(2)]);
+const webp = Buffer.from("RIFF\x0c\x00\x00\x00WEBPVP8 \x00\x00\x00\x00","binary");
+const jpeg = new File([withExif], "source.unknown");
+assert(await uploads.imageFormat(jpeg) === "jpeg", "Wrong JPEG format");
+assert(await uploads.imageFormat(new Blob([webp])) === "webp", "Wrong WebP format");
+assert(await uploads.imageFormat(new Blob(["\x00\x00\x00\x18ftypheic"])) === "heif", "Wrong HEIC format");
+assert(uploads.cleanJpeg(withExif, 6) === null, "Rotated image needs oriented pixels");
+assert(uploads.cleanJpeg(withExif, undefined) === null, "Missing reader must use a safe path");
+const stripped = uploads.cleanJpeg(withExif, 1);
+assert(clean.equals(Buffer.from(await stripped.arrayBuffer())), "GPS retained or image data changed");
+assert(uploads.inspectWebp(webp).clean, "Clean WebP unexpectedly transformed");
+for (const file of [clean.subarray(0,3), withExif.subarray(0,-2), withExif.subarray(0,-6)]) {
+  await expectFailure(uploads.prepareFile(new File([file], "file.jpg"), "jpeg", 6), /incomplete|damaged/);
+}
+await expectFailure(uploads.prepareFile(new File([webp.subarray(0,-2)], "file.webp"), "webp"), /incomplete|damaged/);
+await expectFailure(uploads.imageFormat(new File(["unsupported"], "example.jpg", { type: "image/jpeg" })), /JPEG/);
+uploads.decodePhoto = async () => { throw new Error("decode failed"); };
+await expectFailure(uploads.prepareFile(jpeg, "jpeg", 1), /decode failed/);
+let released = 0;
+uploads.decodePhoto = async () => ({ close: () => { released++; } });
+for (const [bytes, format, extension] of [[clean,"jpeg","jpg"],[webp,"webp","webp"]]) {
+  const prepared = await uploads.prepareFile(new File([bytes], "private-name.jpg"), format);
+  assert(prepared.name === `photo.${extension}` && prepared.type === `image/${format}`, "Wrong output name or type");
+  assert(bytes.equals(Buffer.from(await prepared.arrayBuffer())), "Clean file was changed");
+}
+uploads.encodePhoto = async () => ({ size: 20 * 1024 * 1024 + 1 });
+await expectFailure(uploads.prepareFile(jpeg, "jpeg", 6), /20 MB/);
+assert(released === 3, "Decoded bitmap leaked");
 const metadataReader = applicationFunctions(["extractMeta"]);
 assert(!/\b(?:fetch|reverseGeocode)\(/.test(metadataReader), "Metadata extraction must stay local");
-assert(/draft\.embeddedGps && fd\.get\("allowEmbeddedGps"\)[\s\S]*?await uploadPreparedFile/.test(app),
-  "GPS acknowledgement missing before upload");
 assert(app.includes("value.toFixed(2)") && html.includes('id="reviewWarning"'),
   "The voluntary place lookup or upload warning has changed");
+assert(!app.includes("ensureAlbumExists"), "Saving photos must not overwrite collection covers");
+const publish = vm.createContext({
+  dbWrite: async payload => {
+    assert(payload.op === "publish" && payload.table === "photos", "Missing published record check");
+    return publish.result;
+  }
+});
+new vm.Script(applicationFunctions(["toRow","sbUpsert"])).runInContext(publish);
+const photo = { id: "proof", cloudinaryId: "/portfolio/proof.jpg" };
+for (const invalid of [{}, { saved: false }, { saved: true, id: "proof", cloudinary_id: "/portfolio/wrong.jpg" }]) {
+  publish.result = invalid;
+  await expectFailure(publish.sbUpsert(photo, true), /confirm/);
+}
+publish.result = { saved: true, id: photo.id, cloudinary_id: photo.cloudinaryId };
+await publish.sbUpsert(photo, true);
 
 console.log(`Validated ${htmlIds.size} HTML ids, ${directIdRefs.size} JavaScript references, and ${localAssets.size} local assets.`);

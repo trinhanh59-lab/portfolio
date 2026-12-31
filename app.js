@@ -73,14 +73,9 @@ const SB_HDR          = {
   "Authorization": `Bearer ${SUPABASE_KEY}`
 };
 
-const OWNER_LIBS = {
-  exifr: "https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js",
-  heic:  "https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"
-};
-
 const DATA_FETCH_TIMEOUT_MS = 12000;
 const API_FETCH_TIMEOUT_MS = 25000;
-const IMAGEKIT_UPLOAD_TIMEOUT_MS = 60000;
+const IMAGEKIT_UPLOAD_TIMEOUT_MS = 120000;
 const SB_PAGE_SIZE = 1000;
 const PORTFOLIO_HISTORY_KEY = "portfolioRoute";
 
@@ -133,7 +128,7 @@ const state = {
   viewerScope:     null,
   reviewMode:      "create",
   reviewQueue:     [],
-  reviewUrls:      [],
+  reviewSkipped:   [],
   pendingDeleteId: null,
   editingAlbum:    null,
   uploading:       false,
@@ -142,19 +137,18 @@ const state = {
   secretTapTimer:  null
 };
 
-let ownerLibrariesPromise = null;
+let loginAttempt = 0;
+let resumeDrafts = null;
+let preparation = null;
 let refreshGeneration = 0;
 let portfolioRouteReady = false;
 let initialPortfolioRouteApplied = false;
 let siteNoticeTimer = null;
 let detailRenderKey = "";
 
-const OVERLAYS = ["loginOverlay", "reviewOverlay", "detailOverlay", "confirmOverlay", "albumOverlay"];
+const OVERLAYS = ["loginOverlay", "reviewOverlay", "detailOverlay", "confirmOverlay", "albumOverlay", "prepareOverlay"];
 const overlayReturnFocus = new Map();
 const RAW_EXTENSIONS  = /\.(raf|cr2|cr3|nef|nrw|arw|srw|srf|orf|rw2|pef|dng|3fr|mef|mrw|rwl|x3f|iiq)$/i;
-const MAX_UPLOAD_MB   = 20;
-const MAX_DIMENSION   = 4800;
-const COMPRESS_THRESH = 8;
 
 document.addEventListener("DOMContentLoaded", async () => {
   applySiteContent();
@@ -162,15 +156,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   initRightNow();
   bindEvents();
   initPortfolioHistory();
-  syncOwnerUI();
-  handleOwnerHash();
-  if (state.ownerMode) {
-    ensureOwnerLibraries().catch(err => {
-      console.error(err);
-      setStatus("Upload tools could not be loaded.");
-    });
-  }
+  // A saved session only unlocks the uploader after a successful owner read.
+  const hadSession = state.ownerMode;
+  if (!hadSession) syncOwnerUI();
+  const uploadRequested = handleOwnerHash();
   await refresh();
+  if (hadSession) {
+    syncOwnerUI();
+    if (uploadRequested && state.ownerMode) goToUpload();
+    else if (uploadRequested) openOwnerAccess();
+  }
 });
 
 function applySiteContent() {
@@ -387,7 +382,7 @@ function applyPortfolioUrlState({ render = true, announce = true, source = "refr
 }
 
 function hasBlockingOverlay() {
-  return ["loginOverlay", "reviewOverlay", "confirmOverlay", "albumOverlay"]
+  return ["loginOverlay", "reviewOverlay", "confirmOverlay", "albumOverlay", "prepareOverlay"]
     .some(id => document.getElementById(id)?.classList.contains("open"));
 }
 
@@ -776,20 +771,35 @@ function bindEvents() {
     });
   }
 
+  document.getElementById("viewUpload").addEventListener("click", e => {
+    const target = e.currentTarget;
+    if (state.ownerMode && !state.uploading) openDetail(target.dataset.id, { opener: target });
+  });
   const reviewList = document.getElementById("reviewList");
+  reviewList.addEventListener("submit", e => e.preventDefault());
   reviewList.addEventListener("click", event => {
     const button = event.target.closest("[data-lookup-place]");
     if (button) lookUpPlace(button);
+    const remove = event.target.closest("[data-remove-draft]");
+    const copy = event.target.closest("[data-copy-series]");
+    if (remove) removeDraft(remove);
+    if (copy) applyCollection(copy);
   });
   reviewList.addEventListener("input", event => {
-    if (event.target.name === "allowEmbeddedGps") syncReviewSave();
+    if (event.target.name === "series") event.target.setCustomValidity("");
     if (event.target.name === "coordinates" || event.target.name === "location") {
       const form = event.target.form;
       form.elements.location.setCustomValidity("");
+      form.elements.coordinates.setCustomValidity("");
       placeLookups.get(form)?.abort();
       form.querySelector("[data-place-status]").textContent = "";
       form.querySelector(".place-lookup").hidden = !parseCoordinates(form.elements.coordinates.value);
     }
+  });
+  window.addEventListener("beforeunload", event => {
+    if (!state.uploading && !state.reviewQueue.length && !resumeDrafts) return;
+    event.preventDefault();
+    event.returnValue = true;
   });
   document.getElementById("reviewCancelBtn").addEventListener("click", closeReview);
   document.getElementById("reviewSaveBtn").addEventListener("click", saveReview);
@@ -901,11 +911,6 @@ function bindEvents() {
     if (state.ownerMode && !state.uploading) document.getElementById("uploadInput").click();
   };
   dz.addEventListener("click", openUploadPicker);
-  dz.addEventListener("keydown", e => {
-    if (e.key !== "Enter" && e.key !== " ") return;
-    e.preventDefault();
-    openUploadPicker();
-  });
   dz.addEventListener("dragover", e => {
     if (!state.ownerMode) return;
     e.preventDefault();
@@ -1153,6 +1158,11 @@ function bindEvents() {
     }
 
     if (e.key === "Escape") {
+      if (preparation) {
+        closeOverlay("prepareOverlay");
+        syncDetailOverlayFromState();
+        return;
+      }
       if (dropdown.classList.contains("open") && !document.body.classList.contains("overlay-open")) {
         syncDropdown(false);
         dropdownBtn.focus();
@@ -1210,9 +1220,14 @@ function registerSecretTap() {
 }
 
 function handleOwnerHash() {
-  if (window.location.hash.toLowerCase() !== "#owner") return;
-  openOwnerAccess();
+  const hash = window.location.hash.toLowerCase();
+  if (hash !== "#owner" && hash !== "#upload") return false;
   history.replaceState(history.state, "", window.location.pathname + window.location.search);
+  if (!document.body.classList.contains("overlay-open")) {
+    if (!state.ownerMode) openOwnerAccess();
+    else if (portfolioRouteReady) goToUpload();
+  }
+  return true;
 }
 
 function setMobileMenu(open) {
@@ -1260,15 +1275,27 @@ function openOverlay(id, opener = document.activeElement) {
   document.body.classList.add("overlay-open");
   syncBackground();
   requestAnimationFrame(() => {
+    if (!el.classList.contains("open") || el.inert) return;
     const target = getFocusableElements(el)[0];
     if (target) target.focus();
   });
 }
 
-function closeOverlay(id) {
+function closeOverlay(id, { signedIn = false } = {}) {
   const el = document.getElementById(id);
+  if (id === "prepareOverlay") {
+    if (preparation) releaseDrafts(preparation);
+    preparation = null;
+    state.uploading = false;
+  }
   if (id === "detailOverlay") state.viewerScope = null;
   if (id === "loginOverlay") {
+    loginAttempt++;
+    releaseDrafts(resumeDrafts);
+    resumeDrafts = null;
+    if (!signedIn && state.ownerMode) signOut({ preservePortfolioRoute: true });
+    document.getElementById("loginSubmit").disabled = false;
+    setText("loginSubmit", "Sign in");
     document.getElementById("loginForm").reset();
     setText("loginErr", "");
   }
@@ -1284,8 +1311,8 @@ function closeOverlay(id) {
 
 function getFocusableElements(root) {
   return Array.from(root.querySelectorAll(
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  )).filter(el => !el.hidden && el.getClientRects().length > 0);
+    'a[href], summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter(el => !el.hidden && !el.closest("[inert]") && el.getClientRects().length > 0);
 }
 
 function trapOverlayFocus(event) {
@@ -1296,7 +1323,10 @@ function trapOverlayFocus(event) {
   if (!overlay) return false;
 
   const focusable = getFocusableElements(overlay);
-  if (!focusable.length) return false;
+  if (!focusable.length) {
+    event.preventDefault();
+    return true;
+  }
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
 
@@ -1314,9 +1344,20 @@ function trapOverlayFocus(event) {
 }
 
 function openOwnerAccess(opener) {
-  if (state.ownerMode) return;
+  if (state.ownerMode || state.uploading) return;
+  setText("loginNote", resumeDrafts
+    ? "Your session expired. Sign in to resume your changes. Closing this window discards the drafts."
+    : "Sign in to add photos to your archive.");
+  setText("loginTitle", resumeDrafts ? "Continue editing" : "Upload photos");
   openOverlay("loginOverlay", opener);
   requestAnimationFrame(() => document.getElementById("pwField").focus());
+}
+
+function goToUpload() {
+  if (!state.ownerMode || state.uploading || hasBlockingOverlay()) return;
+  const target = document.getElementById("dropZone");
+  target.focus({ preventScroll: true });
+  document.getElementById("gallery").scrollIntoView({ behavior: "instant", block: "start" });
 }
 
 function syncOwnerUI() {
@@ -1324,69 +1365,77 @@ function syncOwnerUI() {
   document.getElementById("heroUploadBtn").classList.toggle("hidden", !state.ownerMode);
   document.getElementById("dropZone").classList.toggle("visible", state.ownerMode);
   document.getElementById("newAlbumBtn").classList.toggle("hidden", !state.ownerMode);
-
-  const ownerBtn = document.getElementById("ownerBtn");
-  ownerBtn.title = state.ownerMode ? "Sign out" : "Owner access";
-  ownerBtn.setAttribute("aria-label", state.ownerMode ? "Sign out" : "Owner access");
-
-  if (state.ownerMode) {
-    ensureOwnerLibraries().catch(err => {
-      console.error(err);
-      setStatus("Upload tools could not be loaded.");
-    });
+  document.getElementById("ownerBtn").title = state.ownerMode ? "Sign out" : "Owner sign-in";
+  setText("ownerBtnLabel", state.ownerMode ? "Sign out" : "Upload photos");
+  if (!state.ownerMode) {
+    document.getElementById("viewUpload").hidden = true;
+    setStatus("");
   }
 }
 
 async function handleLogin(e) {
   e.preventDefault();
-  const pw = String(new FormData(e.target).get("pw") || "");
+  const form = e.currentTarget;
+  const submit = document.getElementById("loginSubmit");
+  if (submit.disabled) return;
+  const attempt = ++loginAttempt;
+  const password = String(new FormData(form).get("pw") || "");
   const errEl = document.getElementById("loginErr");
   errEl.textContent = "";
-
-  let res;
+  submit.disabled = true;
+  submit.textContent = "Signing in…";
   try {
-    res = await fetchWithTimeout(`${API_BASE}/verify-owner`, {
+    const res = await fetchWithTimeout(`${API_BASE}/verify-owner`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pw })
+      body: JSON.stringify({ password })
     });
-  } catch {
-    errEl.textContent = "Could not reach the server. Try again.";
-    return;
-  }
-
-  if (!res.ok) {
-    errEl.textContent = res.status === 401
-      ? "Incorrect password."
-      : res.status === 500
-        ? "Owner tools are not configured on the server."
+    if (attempt !== loginAttempt) return;
+    if (!res.ok) {
+      errEl.textContent = res.status === 401 ? "Incorrect password. Try again."
+        : res.status === 500 ? "Owner tools are unavailable. Please try again later."
         : "Sign-in failed. Try again.";
-    return;
-  }
-
-  let data;
-  try {
-    data = await res.json();
+      return;
+    }
+    const data = await res.json();
+    if (attempt !== loginAttempt) return;
+    if (typeof data?.token !== "string" || !data.token) throw new Error();
+    state.ownerToken = data.token;
+    setSessionValue("ownerToken", data.token);
+    // Check authenticated reads before exposing edit controls, including
+    // on resuming an upload. Public rows lack the private location field.
+    await refresh();
+    if (attempt !== loginAttempt) return;
+    if (!state.ownerMode || state.loadFailed) {
+      errEl.textContent = "Could not open the archive. Sign in to try again.";
+      return;
+    }
+    const resume = resumeDrafts;
+    resumeDrafts = null;
+    closeOverlay("loginOverlay", { signedIn: true });
+    syncOwnerUI();
+    setStatus("");
+    if (resume) {
+      state.reviewQueue = resume;
+      state.reviewMode = resume[0].existing ? "edit" : "create";
+      renderReview();
+      setText("reviewFootNote", resume[0].existing ? "Signed in. Review your changes." : "Signed in. Review the remaining photos.");
+      openOverlay("reviewOverlay", document.getElementById("chooseUpload"));
+    } else {
+      goToUpload();
+    }
   } catch {
-    errEl.textContent = "Unexpected server response. Try again.";
-    return;
+    if (attempt === loginAttempt) errEl.textContent = "Could not reach the archive. Try again.";
+  } finally {
+    if (attempt === loginAttempt) {
+      submit.disabled = false;
+      submit.textContent = "Sign in";
+    }
   }
-  if (!data.token) {
-    errEl.textContent = "Sign-in failed. Try again.";
-    return;
-  }
-  state.ownerToken = data.token;
-  setSessionValue("ownerToken", state.ownerToken);
-  e.target.reset();
-  document.getElementById("loginErr").textContent = "";
-  closeOverlay("loginOverlay");
-  syncOwnerUI();
-  // Re-fetch through the authenticated path so owner-only fields
-  // (coordinates) are present before any edit is opened.
-  await refresh();
 }
 
 function signOut({ preservePortfolioRoute = false } = {}) {
+  if (preparation) closeOverlay("prepareOverlay");
   state.ownerToken = "";
   removeSessionValue("ownerToken");
   for (const photo of state.photos) delete photo.coordinates;
@@ -1410,270 +1459,115 @@ function setStatus(msg) {
   if (el) el.textContent = msg;
 }
 
-function setProgress(pct) {
-  const bar = document.getElementById("uploadProgress");
-  const fill = document.getElementById("progressFill");
-  if (pct >= 100) {
-    bar.classList.remove("visible");
-    fill.style.width = "0%";
-  } else {
-    bar.classList.add("visible");
-    fill.style.width = pct + "%";
-  }
-}
-
-function loadScript(src) {
-  return new Promise((resolve, reject) => {
-    const existing = Array.from(document.scripts).find(script => script.src === src);
-    if (existing) {
-      if (existing.dataset.loaded === "1") {
-        resolve();
-      } else {
-        existing.addEventListener("load", () => resolve(), { once: true });
-        existing.addEventListener("error", () => reject(new Error(`Could not load ${src}`)), { once: true });
-      }
-      return;
-    }
-
-    const script = document.createElement("script");
-    script.src = src;
-    script.async = true;
-    script.onload = () => {
-      script.dataset.loaded = "1";
-      resolve();
-    };
-    script.onerror = () => reject(new Error(`Could not load ${src}`));
-    document.head.appendChild(script);
-  });
-}
-
-async function ensureOwnerLibraries() {
-  if (window.exifr && window.heic2any) return;
-  if (ownerLibrariesPromise) return ownerLibrariesPromise;
-
-  ownerLibrariesPromise = Promise.all([
-    window.exifr ? Promise.resolve() : loadScript(OWNER_LIBS.exifr),
-    window.heic2any ? Promise.resolve() : loadScript(OWNER_LIBS.heic)
-  ]).catch(err => {
-    ownerLibrariesPromise = null;
-    throw err;
-  });
-
-  return ownerLibrariesPromise;
-}
-
-// Verify the file itself before preparing an upload. Browser MIME hints and
-// extensions can be empty or inaccurate, especially on camera imports.
-async function imageFormat(blob) {
-  const bytes = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
-  const header = String.fromCharCode(...bytes);
-  if (header.startsWith("\xff\xd8\xff")) return "jpeg";
-  if (header.startsWith("\x89PNG\r\n\x1a\n")) return "png";
-  if (header.startsWith("RIFF") && header.slice(8, 12) === "WEBP") return "webp";
-  if (header.slice(4, 8) === "ftyp" && /^(?:heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)$/.test(header.slice(8, 12))) return "heif";
-  throw new Error("Choose a JPEG, PNG, WebP or HEIC photograph.");
-}
-
 async function processFiles(files) {
-  if (!state.ownerMode || !files.length) return;
+  if (!state.ownerMode || !files.length || state.uploading || hasBlockingOverlay()) return;
   const owner = state.ownerToken;
-  if (state.uploading) {
-    setStatus("Still processing the previous batch. Try again in a moment.");
-    return;
-  }
-
-  state.uploading = true;
-  const unlockTimer = setTimeout(() => {
-    state.uploading = false;
-  }, 300000);
-
-  const reviewUrls = [];
   const drafts = [];
-  let skipped = 0;
-  let lastError = "";
-
+  const skipped = [];
+  const series = isArchiveFilter(state.activeAlbum) ? "" : state.activeAlbum;
+  const opener = document.activeElement?.matches("button")
+    ? document.activeElement : document.getElementById("chooseUpload");
+  // A canceled decoder can finish after a new selection. Only the active
+  // batch may update the interface, release its URLs or transfer to review.
+  preparation = drafts;
+  state.uploading = true;
+  setStatus("");
+  document.getElementById("viewUpload").hidden = true;
+  const progress = document.getElementById("prepareProgress");
+  progress.max = files.length;
+  progress.removeAttribute("value");
+  setText("prepareNote", "Reading files on this device…");
+  openOverlay("prepareOverlay", opener);
   try {
-    await ensureOwnerLibraries();
-    if (state.reviewQueue.length) closeReview();
-    setProgress(3);
-
-    for (let i = 0; i < files.length; i += 1) {
-      const label = files.length > 1 ? ` (${i + 1}/${files.length})` : "";
-
+    // Only hold one decoded bitmap at a time, even for a multi-photo import.
+    let reader;
+    try {
+      reader = await loadPhotoTool("exifr");
+    } catch {
+      // Publishing remains possible without camera details. The independent
+      // byte scrubber never relies on the metadata parser to remove GPS.
+    }
+    const seen = new Map();
+    for (const [i, file] of files.entries()) {
+      if (preparation !== drafts || owner !== state.ownerToken) return;
+      setText("prepareNote", `Reading photo ${i + 1} of ${files.length} on this device…`);
       try {
-        setStatus(`Reading metadata${label}...`);
-        if (RAW_EXTENSIONS.test(files[i].name)) throw new Error("Export the raw photograph as a JPEG first.");
-        const format = await imageFormat(files[i]);
-        const meta = await extractMeta(files[i]);
-        const { preparedFile, keptOriginalBytes } = await prepareFile(files[i], format, label);
-        const previewUrl = URL.createObjectURL(preparedFile);
-        reviewUrls.push(previewUrl);
+        if (RAW_EXTENSIONS.test(file.name)) throw new Error("Export the raw photograph as a JPEG first.");
+        const key = JSON.stringify([file.name, file.lastModified, file.size]);
+        const matching = seen.get(key) || [];
+        if (matching.length) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          for (const previous of matching) {
+            const original = new Uint8Array(await previous.arrayBuffer());
+            if (bytes.every((byte, offset) => byte === original[offset])) throw new Error("Already in this selection.");
+          }
+        }
+        const format = await imageFormat(file);
+        const meta = await extractMeta(file, reader, format);
+        if (preparation !== drafts) return;
+        const preparedFile = await withDeadline(prepareFile(file, format, meta.orientation),
+          65000, "Processing timed out. Try exporting a JPEG.");
+        if (preparation !== drafts || owner !== state.ownerToken) return;
         drafts.push({
-          draftId: genId(),
-          existing: false,
-          id: meta.id,
-          file: preparedFile,
-          previewUrl,
-          cloudinaryId: null,
-          title: meta.title,
-          description: meta.description,
-          series: meta.series,
-          dateTaken: meta.dateTaken,
-          location: meta.location,
-          coordinates: meta.coordinates,
-          // The private database field and the uploaded file are independent.
-          embeddedGps: Boolean(meta.coordinates && keptOriginalBytes),
-          camera: meta.camera,
-          lens: meta.lens,
-          aperture: meta.aperture,
-          shutterSpeed: meta.shutterSpeed,
-          iso: meta.iso,
-          focalLength: meta.focalLength,
-          uploadedAt: meta.uploadedAt,
-          orderTimestamp: meta.orderTimestamp,
-          starred: meta.starred
+          ...meta, draftId: genId(), existing: false, file: preparedFile,
+          previewUrl: URL.createObjectURL(preparedFile),
+          series
         });
+        matching.push(file);
+        seen.set(key, matching);
       } catch (err) {
-        console.error(err);
-        skipped += 1;
-        lastError = err.message;
-        setStatus(`Skipped${label}: ${lastError}`);
+        skipped.push(`${file.name} — ${err.message || "Could not read this photo."}`);
       }
-
-      setProgress(5 + Math.round(((i + 1) / files.length) * 90));
+      if (preparation !== drafts) return;
+      progress.value = i + 1;
     }
 
     if (!drafts.length || state.ownerToken !== owner) {
-      reviewUrls.forEach(url => URL.revokeObjectURL(url));
-      setStatus(lastError || "No photos were ready to review.");
+      if (owner === state.ownerToken) {
+        const message = skipped.length > 1 ? `${skipped.length} files skipped. ${skipped[0]}` : skipped[0];
+        setStatus(message || "Choose a readable photograph.");
+      }
       return;
     }
-
     state.reviewMode = "create";
     state.reviewQueue = drafts;
-    state.reviewUrls = reviewUrls;
+    state.reviewSkipped = skipped;
+    if (!reader) state.reviewSkipped.push("Camera details were unavailable. You can add them below.");
+    preparation = null;
+    closeOverlay("prepareOverlay");
     renderReview();
-    openOverlay("reviewOverlay");
-
-    const countText = `${drafts.length} photo${drafts.length === 1 ? "" : "s"} ready to review`;
-    setStatus(skipped ? `${countText}, ${skipped} skipped.` : `${countText}.`);
-  } catch (err) {
-    console.error(err);
-    reviewUrls.forEach(url => URL.revokeObjectURL(url));
-    setStatus(err.message || "Could not prepare uploads for review.");
+    openOverlay("reviewOverlay", opener);
   } finally {
-    clearTimeout(unlockTimer);
-    state.uploading = false;
-    setProgress(100);
+    if (preparation === drafts) closeOverlay("prepareOverlay");
   }
 }
 
-async function prepareFile(file, format, label = "") {
-  let blob = format === "heif" ? await heicToBlob(file) : file;
-  const isBig = blob.size > COMPRESS_THRESH * 1024 * 1024;
-
-  if (isBig || format === "png") {
-    setStatus(`Compressing${label}...`);
-    blob = await compressImage(blob);
-  }
-
-  const baseName = file.name.replace(/\.[^.]+$/, "");
-  const output = await imageFormat(blob);
-  const ext = output === "jpeg" ? "jpg" : output;
-  if (output !== "jpeg" && output !== "webp") throw new Error("Could not prepare a JPEG. Try exporting the file first.");
-  return {
-    preparedFile: new File([blob], `${baseName || "photo"}.${ext}`, { type: "image/" + output }),
-    keptOriginalBytes: blob === file
-  };
-}
-
-async function heicToBlob(file) {
-  setStatus("Converting HEIC...");
-
-  try {
-    const bitmap = await createImageBitmap(file);
-    const canvas = Object.assign(document.createElement("canvas"), {
-      width: bitmap.width,
-      height: bitmap.height
-    });
-    canvas.getContext("2d").drawImage(bitmap, 0, 0);
-    bitmap.close?.();
-    const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-    if (blob && blob.size > 1000) return blob;
-  } catch (_) {
-    /* ignore and fall through */
-  }
-
-  if (window.heic2any) {
-    try {
-      const out = await Promise.race([
-        window.heic2any({ blob: file, toType: "image/jpeg", quality: 0.92 }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("heic2any timed out")), 30000))
-      ]);
-      const blob = Array.isArray(out) ? out[0] : out;
-      if (blob && blob.size > 1000) return blob;
-    } catch (_) {
-      /* ignore and fall through */
-    }
-  }
-
-  throw new Error("HEIC conversion failed. Export the photo as JPEG and try again.");
-}
-
-async function compressImage(blob) {
-  const bitmap = await createImageBitmap(blob);
-  let width = bitmap.width;
-  let height = bitmap.height;
-
-  if (width > MAX_DIMENSION || height > MAX_DIMENSION) {
-    const scale = MAX_DIMENSION / Math.max(width, height);
-    width = Math.round(width * scale);
-    height = Math.round(height * scale);
-  }
-
-  const canvas = Object.assign(document.createElement("canvas"), { width, height });
-  canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
-  bitmap.close?.();
-
-  const limitBytes = MAX_UPLOAD_MB * 1024 * 1024;
-  for (const quality of [0.88, 0.82, 0.75, 0.65, 0.55]) {
-    const out = await canvasToBlob(canvas, "image/jpeg", quality);
-    if (out && (out.size <= limitBytes || quality === 0.55)) return out;
-  }
-  return canvasToBlob(canvas, "image/jpeg", 0.55);
-}
-
-function canvasToBlob(canvas, type, quality) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      if (blob) resolve(blob);
-      else reject(new Error("Could not encode image. Try a different file."));
-    }, type, quality);
-  });
-}
-
-async function extractMeta(file) {
+async function extractMeta(file, reader, format) {
   let exif = {};
+  let source = file;
+  if (reader && (format || await imageFormat(file)) === "webp") {
+    source = inspectWebp(new Uint8Array(await file.arrayBuffer())).exif;
+  }
   try {
-    exif = await window.exifr.parse(file, {
+    if (reader && source) exif = await withDeadline(reader.parse(source, {
       tiff: true,
       exif: true,
       gps: true,
       iptc: true,
       xmp: true,
       translateKeys: true,
-      translateValues: true,
+      translateValues: false,
       reviveValues: true
-    }) || {};
+    }), 6000, "Could not read camera details.") || {};
   } catch (_) {
     exif = {};
   }
 
   let lat = exif.latitude;
   let lon = exif.longitude;
-  if ((lat == null || lon == null) && window.exifr?.gps) {
+  if ((lat == null || lon == null) && reader?.gps && source) {
     try {
-      const gps = await window.exifr.gps(file);
+      const gps = await withDeadline(reader.gps(source), 4000, "Could not read the location.");
       if (gps) {
         lat = gps.latitude;
         lon = gps.longitude;
@@ -1688,7 +1582,7 @@ async function extractMeta(file) {
   const rawDate = exif.DateTimeOriginal || exif.CreateDate || exif.DateTime || exif.DateTimeDigitized;
   const dateTaken = fmtDateInput(rawDate);
 
-  const clean = value => str(value).replace(/[\0-\x1F\x7F-\x9F]/g, "").trim();
+  const clean = cleanPhotoText;
   const make = clean(exif.Make || "");
   const model = clean(exif.Model || "");
   const camera = model.toLowerCase().startsWith(make.toLowerCase()) ? model : compact([make, model]);
@@ -1702,7 +1596,8 @@ async function extractMeta(file) {
   return {
     id: genId(),
     cloudinaryId: null,
-    title: embeddedTitle || titleize(file.name),
+    orientation: exif.Orientation,
+    title: embeddedTitle || (containsCoordinates(file.name) ? "Untitled" : titleize(file.name)),
     description: embeddedDesc,
     series: "",
     dateTaken,
@@ -1755,6 +1650,8 @@ async function lookUpPlace(button) {
     const place = await reverseGeocode(lat, lon, controller.signal);
     if (!form.isConnected || controller.signal.aborted || location.value.trim()) return;
     location.value = place;
+    const details = location.closest("details");
+    if (place && details) details.open = true;
     status.textContent = place
       ? `Suggested location is ${place}. Check it before saving.`
       : "No city was found. You can enter the location yourself.";
@@ -1821,8 +1718,13 @@ async function reverseGeocode(lat, lon, signal) {
   return "";
 }
 
+function cleanPhotoText(value) {
+  if (value && typeof value === "object") return "";
+  return publicLocation(str(value).replace(/[\0-\x1F\x7F-\x9F]/g, " ").trim());
+}
+
 function buildExifLocation(exif) {
-  const clean = value => str(value).replace(/[\0-\x1F\x7F-\x9F]/g, "").trim();
+  const clean = cleanPhotoText;
   const place = clean(exif.SubLocation || exif.Location || exif.LocationShown || exif.LocationCreated || "");
   const city = clean(exif.City || exif.CreatorCity || "");
   const region = clean(exif.State || exif.ProvinceState || exif["Province-State"] || exif.StateProvince || exif.RegionName || "");
@@ -1864,226 +1766,338 @@ function makeDraft(photo) {
   };
 }
 
-function syncReviewSave() {
-  const unconfirmed = document.querySelector("#reviewList [name=allowEmbeddedGps]:not(:checked)");
-  document.getElementById("reviewSaveBtn").disabled = Boolean(unconfirmed);
-  const warning = document.getElementById("reviewWarning");
-  warning.hidden = !unconfirmed;
-  warning.textContent = unconfirmed ? "Check the GPS warning on each marked file before publishing." : "";
-  return !unconfirmed;
+function releaseDrafts(drafts) {
+  for (const draft of drafts || []) {
+    if (draft.previewUrl?.startsWith("blob:")) URL.revokeObjectURL(draft.previewUrl);
+  }
+}
+
+function updateReviewCount() {
+  const count = state.reviewQueue.length;
+  const editing = state.reviewMode === "edit";
+  setText("reviewLabel", editing ? "Archive" : "Upload photos");
+  setText("reviewTitle", editing ? "Edit photo" : count === 1 ? "Review photo" : `Review ${count} photos`);
+  setText("reviewSaveBtn", editing ? "Save changes" : count === 1 ? "Publish photo" : `Publish ${count} photos`);
+  document.querySelectorAll("[data-remove-draft], [data-copy-series]").forEach(button => {
+    button.hidden = count < 2;
+  });
+}
+
+function removeDraft(button) {
+  if (state.uploading || state.reviewQueue.length <= 1) return;
+  const item = button.closest(".review-item");
+  const index = state.reviewQueue.findIndex(draft => draft.draftId === button.form.dataset.draftId);
+  if (index === -1) return;
+  releaseDrafts(state.reviewQueue.splice(index, 1));
+  placeLookups.get(button.form)?.abort();
+  const next = item.nextElementSibling || item.previousElementSibling;
+  item.remove();
+  updateReviewCount();
+  next?.querySelector("[name=title]").focus();
+  setText("reviewFootNote", "Removed from this selection.");
+}
+
+function applyCollection(button) {
+  if (state.uploading) return;
+  const value = button.form.elements.series.value.trim();
+  document.querySelectorAll("#reviewList [name=series]").forEach(field => {
+    field.value = value;
+    field.setCustomValidity("");
+  });
+  setText("reviewFootNote", value
+    ? `Collection set for all ${state.reviewQueue.length} photos.`
+    : "Collection cleared for all photos.");
 }
 
 function renderReview() {
   cancelPlaceLookups();
   const editing = state.reviewMode === "edit";
-  document.getElementById("reviewLabel").textContent = editing ? "Edit photograph" : "Review upload";
-  document.getElementById("reviewTitle").textContent = editing ? "Adjust details before saving" : "Check details before publishing";
-  document.getElementById("reviewSaveBtn").textContent = editing ? "Update photograph" : "Publish to portfolio";
-  document.getElementById("reviewFootNote").textContent = editing
-    ? "Save changes to update this photograph."
-    : "Nothing is published until you save.";
-
+  const skipped = document.getElementById("reviewSkipped");
+  skipped.hidden = !state.reviewSkipped.length;
+  skipped.textContent = state.reviewSkipped.join("\n");
+  const warning = document.getElementById("reviewWarning");
+  warning.hidden = true;
+  warning.textContent = "";
+  setText("reviewFootNote", editing ? "Changes will update this photograph." : "Photos will appear in the public archive.");
+  document.getElementById("collectionOptions").replaceChildren(
+    ...state.albumGroups.map(group => new Option(group.name, group.name))
+  );
   document.getElementById("reviewList").innerHTML = state.reviewQueue.map((draft, index) => {
+    const name = draft.title || `photo ${index + 1}`;
+    const field = (key, label, placeholder = "", type = "text", attrs = "") => `
+      <div class="field">
+        <label for="review-${index}-${key}">${label}</label>
+        <input id="review-${index}-${key}" name="${key}" type="${type}" value="${escA(draft[key] || "")}" ${placeholder ? `placeholder="${placeholder}"` : ""} ${attrs} />
+      </div>`;
     return `
       <div class="review-item">
-        <div class="review-preview"><img src="${escA(draft.previewUrl)}" alt="Preview of ${escA(draft.title || "photograph")}" /></div>
-        <form class="review-form" data-draft-id="${escA(draft.draftId)}">
-          ${draft.embeddedGps ? `
-          <div class="gps-warning">
-            <strong>This file contains GPS coordinates.</strong>
-            <p id="gps-warning-${index}">The original image may reveal its exact location. Clearing the archive coordinates below leaves the file unchanged. Cancel and choose a copy without GPS data to keep the location private.</p>
-            <label class="featured-toggle">
-              <input type="checkbox" name="allowEmbeddedGps" required aria-describedby="gps-warning-${index}" />
-              <span>I agree to publish this file with its embedded GPS data.</span>
-            </label>
+        <div class="review-preview">
+          <img src="${escA(draft.previewUrl)}" alt="Preview of ${escA(name)}" />
+        </div>
+        <form class="review-form" data-draft-id="${escA(draft.draftId)}" aria-label="Details for ${escA(name)}">
+          ${!editing ? `<div class="review-file">
+            <span>${draft.file.type === "image/webp" ? "WebP" : "JPEG"} · ${fileSize(draft.file.size)}</span>
+            <button type="button" data-remove-draft aria-label="Remove ${escA(name)} from selection">Remove</button>
           </div>` : ""}
+          ${draft.error ? `<p class="error-msg">${esc(draft.error)}</p>` : ""}
           <div class="f-row">
-            <div class="field"><label for="review-${index}-title">Title</label><input id="review-${index}-title" name="title" type="text" value="${escA(draft.title)}" placeholder="Untitled" /></div>
-            <div class="field"><label for="review-${index}-series">Collection</label><input id="review-${index}-series" name="series" type="text" value="${escA(draft.series)}" placeholder="e.g. Quiet Coast" /></div>
+            ${field("title", "Title", "Untitled")}
+            ${field("series", "Collection", "Optional", "text", 'list="collectionOptions" autocomplete="off"')}
           </div>
-          <div class="field"><label for="review-${index}-description">Description</label><textarea id="review-${index}-description" name="description" placeholder="Optional caption">${esc(draft.description)}</textarea></div>
-          <div class="f-row">
-            <div class="field"><label for="review-${index}-dateTaken">Date taken</label><input id="review-${index}-dateTaken" name="dateTaken" type="date" value="${escA(draft.dateTaken)}" /></div>
-            <div class="field"><label for="review-${index}-location">Location (public)</label><input id="review-${index}-location" name="location" type="text" value="${escA(draft.location)}" placeholder="City or region" /></div>
-          </div>
-          <div class="f-row">
-            <div class="field"><label for="review-${index}-camera">Camera</label><input id="review-${index}-camera" name="camera" type="text" value="${escA(draft.camera)}" placeholder="Fujifilm X100VI" /></div>
-            <div class="field"><label for="review-${index}-lens">Lens</label><input id="review-${index}-lens" name="lens" type="text" value="${escA(draft.lens)}" placeholder="Optional" /></div>
-          </div>
-          <div class="f-row three">
-            <div class="field"><label for="review-${index}-aperture">Aperture</label><input id="review-${index}-aperture" name="aperture" type="text" value="${escA(draft.aperture)}" placeholder="f/2.8" /></div>
-            <div class="field"><label for="review-${index}-shutterSpeed">Shutter</label><input id="review-${index}-shutterSpeed" name="shutterSpeed" type="text" value="${escA(draft.shutterSpeed)}" placeholder="1/250 sec" /></div>
-            <div class="field"><label for="review-${index}-iso">ISO</label><input id="review-${index}-iso" name="iso" type="text" value="${escA(draft.iso)}" placeholder="400" /></div>
-          </div>
-          <div class="f-row">
-            <div class="field"><label for="review-${index}-focalLength">Focal length</label><input id="review-${index}-focalLength" name="focalLength" type="text" value="${escA(draft.focalLength)}" placeholder="35mm" /></div>
-            <div class="field"><label for="review-${index}-coordinates">Archive coordinates (owner only)</label><input id="review-${index}-coordinates" name="coordinates" type="text" value="${escA(draft.coordinates || "")}" placeholder="Latitude, longitude" /></div>
-          </div>
-          <div class="place-lookup" ${parseCoordinates(draft.coordinates) ? "" : "hidden"}>
-            <p class="field-note" id="lookup-note-${index}">Looking up a city sends coordinates rounded to 0.01° to BigDataCloud and, if needed, OpenStreetMap’s Nominatim. You can enter the location yourself instead.</p>
-            <button class="btn-ghost" type="button" data-lookup-place aria-describedby="lookup-note-${index}">Look up city</button>
-            <p class="field-note" role="status" data-place-status></p>
-          </div>
+          ${!editing ? `<button type="button" class="copy-series" data-copy-series>Use this collection for all</button>` : ""}
+          <details class="review-details" ${editing || draft.description || draft.location ? "open" : ""}>
+            <summary>Caption, date and location</summary>
+            <div class="field"><label for="review-${index}-description">Caption</label><textarea id="review-${index}-description" name="description">${esc(draft.description)}</textarea></div>
+            <div class="f-row">
+              ${field("dateTaken", "Date taken", "", "date")}
+              ${field("location", "Public location", "City or region")}
+            </div>
+          </details>
+          <details class="review-details" ${editing ? "open" : ""}>
+            <summary>Camera and archive details</summary>
+            <div class="f-row">
+              ${field("camera", "Camera")}
+              ${field("lens", "Lens")}
+            </div>
+            <div class="f-row three">
+              ${field("aperture", "Aperture")}
+              ${field("shutterSpeed", "Shutter")}
+              ${field("iso", "ISO")}
+            </div>
+            <div class="f-row">
+              ${field("focalLength", "Focal length")}
+              ${field("coordinates", "Coordinates (owner only)", "Latitude, longitude", "text",
+                typeof draft.coordinates === "string" ? "" : "disabled")}
+            </div>
+            <div class="place-lookup" ${parseCoordinates(draft.coordinates) ? "" : "hidden"}>
+              <p class="field-note" id="lookup-note-${index}">City lookup sends coordinates rounded to 0.01° to BigDataCloud and, if needed, OpenStreetMap’s Nominatim. You can also enter a location by hand.</p>
+              <button class="btn-ghost" type="button" data-lookup-place aria-describedby="lookup-note-${index}">Look up city</button>
+              <p class="field-note" role="status" data-place-status></p>
+            </div>
+          </details>
+          ${!editing && draft.coordinates ? '<p class="field-note">GPS removed from the image. Coordinates are private in your archive.</p>' : ""}
           <label class="featured-toggle">
             <input type="checkbox" name="starred" ${draft.starred ? "checked" : ""} />
-            <span class="featured-toggle-label">Mark as featured</span>
+            <span>Feature on the home page</span>
           </label>
         </form>
       </div>`;
   }).join("");
-  syncReviewSave();
+  updateReviewCount();
+  document.getElementById("reviewBody").scrollTop = 0;
+}
+
+function fileSize(bytes) {
+  return bytes < MiB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MiB).toFixed(1)} MB`;
+}
+
+function readReviewForms() {
+  const entries = [];
+  for (const form of document.querySelectorAll("#reviewList .review-form")) {
+    const draft = state.reviewQueue.find(item => item.draftId === form.dataset.draftId);
+    if (!draft) return [];
+    const fields = form.elements;
+    fields.series.setCustomValidity(isArchiveFilter(fields.series.value.trim())
+      ? "Choose a different collection name. This one is used by an archive filter." : "");
+    const location = fields.location;
+    const invalid = containsCoordinates(location.value) ? location
+      : fields.coordinates.value.trim() && !parseCoordinates(fields.coordinates.value) ? fields.coordinates : null;
+    if (invalid) {
+      invalid.closest("details").open = true;
+      invalid.setCustomValidity(invalid === location
+        ? "Use a place name here. Put GPS coordinates in the owner-only field."
+        : "Enter latitude and longitude in decimal degrees, separated by a comma.");
+      invalid.focus();
+      invalid.reportValidity();
+      return [];
+    }
+    if (!form.reportValidity()) return [];
+    const fd = new FormData(form);
+    const dateTaken = str(fd.get("dateTaken"));
+    const next = {
+      ...draft, error: "", dateTaken,
+      orderTimestamp: dateTaken ? parseDate(dateTaken).getTime() : draft.orderTimestamp || Date.now(),
+      title: str(fd.get("title")) || "Untitled",
+      coordinates: typeof draft.coordinates === "string" ? str(fd.get("coordinates")) : undefined,
+      starred: fd.get("starred") === "on"
+    };
+    for (const key of ["series", "description", "location", "camera", "lens", "aperture", "shutterSpeed", "iso", "focalLength"]) {
+      next[key] = str(fd.get(key));
+    }
+    // Match the function's byte limit before the first file goes to storage.
+    const row = toRow(next);
+    if (!next.existing) row.cloudinary_id = "/portfolio/" + storageName(next.id, next.file);
+    const payload = JSON.stringify({ table: "photos", op: next.existing ? "upsert" : "publish", row });
+    if (new TextEncoder().encode(payload).length > 200000) {
+      const warning = document.getElementById("reviewWarning");
+      warning.hidden = false;
+      warning.textContent = "Photo " + (entries.length + 1) + " has too much text. Shorten its details and try again.";
+      form.querySelectorAll("details").forEach(section => { section.open = true; });
+      const longest = [...form.elements].filter(el => el.name).sort((a, b) => b.value.length - a.value.length)[0];
+      longest.focus();
+      return [];
+    }
+    entries.push(next);
+  }
+  return entries;
+}
+
+function setReviewBusy(busy, count = 0) {
+  state.uploading = busy;
+  const overlay = document.getElementById("reviewOverlay");
+  const body = document.getElementById("reviewBody");
+  body.inert = busy;
+  body.setAttribute("aria-busy", String(busy));
+  for (const el of overlay.querySelectorAll(".modal-head button, .modal-foot button")) el.disabled = busy;
+  const progress = document.getElementById("reviewProgress");
+  progress.hidden = !busy;
+  if (busy) {
+    document.getElementById("reviewWarning").hidden = true;
+    progress.max = count;
+    progress.value = 0;
+    overlay.querySelector(".review-status").focus({ preventScroll: true });
+  }
+}
+
+// Reconcile only confirmed records. Partial success must be visible even
+// if the owner closes the review or the next gallery request is offline.
+function displaySavedPhotos(confirmed) {
+  const saved = new Map(confirmed.map(item => [item.id, fromRow(toRow(item))]));
+  state.photos = [...saved.values(), ...state.photos.filter(item => !saved.has(item.id))];
+  sortPhotos();
+  state.albumGroups = buildAlbumGroups(state.photos, state.albums);
+  if (state.activeAlbum !== "all" && state.activeAlbum !== "starred" &&
+      !state.albumGroups.some(group => group.name === state.activeAlbum)) {
+    state.activeAlbum = "all";
+    commitPortfolioUrl({}, { mode: "replace" });
+  }
+  renderHero();
+  renderAboutPhoto();
+  renderSeries();
+  renderNavAlbums();
+  renderFilters();
+  renderProjectIntro();
+  renderGallery();
+  updateViewMeta();
 }
 
 async function saveReview() {
-  const forms = Array.from(document.getElementById("reviewList").querySelectorAll(".review-form"));
-  if (!forms.length || !state.ownerMode || state.uploading || !syncReviewSave()) return;
-  // Validate every draft before uploading the first file in a batch.
-  for (const form of forms) {
-    const location = form.elements.location;
-    if (COORD_ONLY.test(location.value.trim())) {
-      location.setCustomValidity("Use a place name here. Put GPS coordinates in the owner-only field.");
-      location.reportValidity();
-      return;
-    }
-  }
+  if (!state.ownerMode || state.uploading) return;
+  const entries = readReviewForms();
+  if (!entries.length) return;
   cancelPlaceLookups();
-
   const owner = state.ownerToken;
   const creating = state.reviewMode === "create";
-  const saveBtn = document.getElementById("reviewSaveBtn");
-  let saved = 0;
-  let skipped = 0;
-  const failedDrafts = [];
-  const failedUrls = [];
-  const failureMessages = [];
-
-  state.uploading = true;
-  saveBtn.disabled = true;
-  setProgress(5);
-  setStatus(creating ? "Publishing..." : "Saving changes...");
-
+  const confirmed = [];
+  const outstanding = [];
+  let expired = false;
+  setReviewBusy(true, entries.length);
+  const progress = document.getElementById("reviewProgress");
   try {
-    for (let i = 0; i < forms.length; i += 1) {
-      if (owner !== state.ownerToken) break;
-      const form = forms[i];
-      const draft = state.reviewQueue.find(item => item.draftId === form.dataset.draftId);
-      if (!draft) continue;
-
-      const label = forms.length > 1 ? ` (${i + 1}/${forms.length})` : "";
-      const fd = new FormData(form);
-      const dateTaken = str(fd.get("dateTaken"));
-      const photo = {
-        id: draft.id,
-        cloudinaryId: draft.cloudinaryId || null,
-        uploadedAt: draft.uploadedAt || new Date().toISOString(),
-        orderTimestamp: dateTaken ? parseDate(dateTaken).getTime() : draft.orderTimestamp || Date.now(),
-        title: str(fd.get("title")) || "Untitled",
-        series: str(fd.get("series")),
-        description: str(fd.get("description")),
-        dateTaken,
-        location: str(fd.get("location")),
-        coordinates: typeof draft.coordinates === "string" ? str(fd.get("coordinates")) : undefined,
-        camera: str(fd.get("camera")),
-        lens: str(fd.get("lens")),
-        aperture: str(fd.get("aperture")),
-        shutterSpeed: str(fd.get("shutterSpeed")),
-        iso: str(fd.get("iso")),
-        focalLength: str(fd.get("focalLength")),
-        starred: fd.get("starred") === "on"
-      };
-
+    for (const [i, photo] of entries.entries()) {
+      if (owner !== state.ownerToken) return;
+      const step = `photo ${i + 1} of ${entries.length}`;
       try {
         if (creating && !photo.cloudinaryId) {
-          if (draft.embeddedGps && fd.get("allowEmbeddedGps") !== "on") {
-            throw new Error("Review the embedded GPS data before publishing.");
-          }
-          setStatus(`Uploading${label}...`);
-          photo.cloudinaryId = await uploadPreparedFile(draft.file, draft.id);
+          setText("reviewFootNote", `Uploading ${step}…`);
+          photo.cloudinaryId = await uploadPreparedFile(photo.file, photo.id);
         }
-
-        if (photo.series) {
-          await ensureAlbumExists(photo.series, photo.cloudinaryId || "");
-        }
-
-        await sbUpsert(photo);
-        saved += 1;
-
-        if (creating && draft.previewUrl.startsWith("blob:")) {
-          URL.revokeObjectURL(draft.previewUrl);
-        }
+        if (owner !== state.ownerToken) return;
+        setText("reviewFootNote", creating ? `Saving ${step}…` : "Saving changes…");
+        // Collections are derived from confirmed photo rows. Writing an
+        // album first can replace a chosen cover or create an empty album.
+        await sbUpsert(photo, creating);
+        confirmed.push(photo);
       } catch (err) {
-        console.error(err);
-        skipped += 1;
-        failureMessages.push(err.message || "The operation failed.");
-        failedDrafts.push({ ...draft, ...photo, cloudinaryId: photo.cloudinaryId || draft.cloudinaryId || null });
-        if (creating && draft.previewUrl.startsWith("blob:")) failedUrls.push(draft.previewUrl);
-        setStatus(`${creating ? "Publish" : "Save"} failed${label}: ${err.message}`);
+        if (err.httpStatus === 401) {
+          expired = true;
+          outstanding.push(...entries.slice(i));
+          break;
+        }
+        photo.error = err.message || "Could not save this photograph.";
+        outstanding.push(photo);
       }
-
-      setProgress(5 + Math.round(((i + 1) / forms.length) * 93));
+      progress.value = i + 1;
     }
   } finally {
-    state.uploading = false;
-    saveBtn.disabled = false;
-    setProgress(100);
+    setReviewBusy(false);
   }
-
-  // Never reopen an expired owner's private draft in a visitor session.
   if (owner !== state.ownerToken) return;
-  if (failedDrafts.length) {
-    state.reviewQueue = failedDrafts;
-    state.reviewUrls = failedUrls;
-    state.reviewMode = creating ? "create" : "edit";
-    renderReview();
-    openOverlay("reviewOverlay");
-    const summary = saved > 0
-      ? `${saved} saved, ${skipped} still need attention.`
-      : `Nothing saved. ${skipped} item${skipped === 1 ? "" : "s"} still need attention.`;
-    const detail = failureMessages.length
-      ? ` ${failureMessages.length === 1 ? failureMessages[0] : `First error: ${failureMessages[0]}`}`
-      : "";
-    setStatus(summary + detail);
+  releaseDrafts(confirmed);
+  state.reviewQueue = outstanding;
+  if (confirmed.length) {
+    displaySavedPhotos(confirmed);
+    if (creating) {
+      const view = document.getElementById("viewUpload");
+      view.dataset.id = confirmed[0].id;
+      view.hidden = false;
+      view.textContent = confirmed.length === 1 ? "View photo" : "View first photo";
+    }
+  }
+  const count = confirmed.length;
+  const done = creating ? `${count} photo${count === 1 ? "" : "s"} published.` : "Changes saved.";
+  if (expired) {
+    // The signed-out page must not retain forms, previews or owner fields.
+    // Hold local drafts only until this sign-in is completed or dismissed.
+    resumeDrafts = outstanding;
+    state.reviewQueue = [];
+    signOut({ preservePortfolioRoute: true });
+    openOwnerAccess(document.getElementById("ownerBtn"));
     return;
   }
-
-  closeReview();
-  await refresh();
-
-  if (creating) {
-    setStatus(`${saved} photo${saved === 1 ? "" : "s"} published.`);
-  } else {
-    setStatus("Updated.");
+  if (outstanding.length) {
+    renderReview();
+    const summary = `${count ? done + " " : ""}${outstanding.length} ${outstanding.length === 1 ? "photo needs" : "photos need"} attention.`;
+    setText("reviewFootNote", summary);
+    setText("reviewSaveBtn", creating ? "Retry upload" : "Retry save");
+    setStatus(count ? done : summary);
+    const first = document.querySelector("#reviewList .error-msg");
+    first.tabIndex = -1;
+    first.focus();
+    return;
   }
+  closeReview();
+  setStatus(done);
 }
 
 function closeReview() {
+  if (state.uploading) return;
   cancelPlaceLookups();
-  state.reviewUrls.forEach(url => URL.revokeObjectURL(url));
-  state.reviewUrls = [];
+  releaseDrafts(state.reviewQueue);
   state.reviewQueue = [];
+  state.reviewSkipped = [];
   state.reviewMode = "create";
   document.getElementById("reviewList").replaceChildren();
+  document.getElementById("collectionOptions").replaceChildren();
+  setText("reviewSkipped", "");
   closeOverlay("reviewOverlay");
   syncDetailOverlayFromState();
 }
 
 function handleSessionExpired() {
-  setStatus("Session expired. Sign in again.");
   signOut({ preservePortfolioRoute: true });
+  showSiteNotice("Session expired. Sign in again.");
 }
 
 async function authedFetch(path, init = {}) {
   if (!state.ownerToken) throw new Error("Not signed in.");
+  const session = state.ownerToken;
   const headers = { ...(init.headers || {}), "Authorization": `Bearer ${state.ownerToken}` };
   // The proxy caps its database request and any storage cleanup separately.
   // This outer deadline stays longer than both combined so a committed write
   // is not reported as a browser timeout.
   const res = await fetchWithTimeout(`${API_BASE}/${path}`, { ...init, headers }, API_FETCH_TIMEOUT_MS);
+  if (state.ownerToken !== session) throw new Error("Owner session changed.");
   if (res.status === 401) {
-    handleSessionExpired();
-    throw new Error("Session expired.");
+    // Uploads keep their local files for a fresh owner sign-in.
+    if (!state.uploading || !state.reviewQueue.length) handleSessionExpired();
+    throw Object.assign(new Error("Session expired."), { httpStatus: 401 });
   }
   return res;
+}
+
+function storageName(photoId, file) {
+  return photoId + (file.type === "image/webp" ? ".webp" : ".jpg");
 }
 
 async function uploadPreparedFile(file, photoId) {
@@ -2091,12 +2105,15 @@ async function uploadPreparedFile(file, photoId) {
 
   // Fresh one-time signature per upload; the private key never leaves the server.
   const authRes = await authedFetch("imagekit-auth");
-  if (!authRes.ok) throw new Error(`Upload auth failed (HTTP ${authRes.status})`);
-  const sig = await authRes.json();
+  if (!authRes.ok) throw new Error("Could not start this upload. Try again.");
+  const sig = await authRes.json().catch(() => null);
+  if (!sig?.publicKey || !sig.token || !sig.signature || !Number.isFinite(Number(sig.expire))) {
+    throw new Error("Upload permission could not be confirmed. Try again.");
+  }
 
-  const ikName = `${photoId}.${file.type === "image/webp" ? "webp" : "jpg"}`;
+  const ikName = storageName(photoId, file);
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", file, ikName);
   form.append("fileName", ikName);
   form.append("useUniqueFileName", "false");
   form.append("folder", "/portfolio");
@@ -2114,20 +2131,18 @@ async function uploadPreparedFile(file, photoId) {
     );
   } catch (err) {
     if (err?.name === "AbortError" || err?.message === "Request timed out") {
-      throw new Error("Upload timed out before ImageKit confirmed it. The photo was not published; review it and retry.");
+      throw new Error("Storage did not confirm the upload in time. Retry this photo.");
     }
-    throw new Error(`Upload failed before ImageKit confirmed it: ${err?.message || "network error"}`);
+    throw new Error("Connection interrupted. Check your network and retry this photo.");
   }
-
-  let data;
-  try {
-    data = await res.json();
-  } catch (_) {
-    throw new Error("ImageKit returned an invalid upload response. The photo was not published; review it and retry.");
+  const data = await res.json().catch(() => null);
+  if (!res.ok) {
+    if (res.status === 413) throw new Error("Storage rejected the file size. Choose a smaller copy.");
+    if (res.status === 429) throw new Error("Too many uploads at once. Wait a moment and retry.");
+    throw new Error("Storage could not accept this photo. Check your connection and retry.");
   }
-  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-  if (typeof data?.filePath !== "string" || !data.filePath.trim()) {
-    throw new Error("ImageKit did not confirm the uploaded file path. The photo was not published; review it and retry.");
+  if (data?.filePath !== "/portfolio/" + ikName) {
+    throw new Error("Storage did not confirm the expected file. Retry this photo.");
   }
   return data.filePath;
 }
@@ -2882,7 +2897,7 @@ function renderDetail(photo, { retryImage = false } = {}) {
     ["Location", publicLocation(photo.location)],
     ["Collection", photo.series],
     ["Date", fmtDisplay(photo.dateTaken)],
-    ["Camera", photo.camera]
+    ["Camera", state.ownerMode ? photo.camera : str(photo.camera).replace(/^Apple\s*(?:·\s*)?(?=iPhone\b)/i, "")]
   ];
 
   const ownerMeta = [
@@ -2984,7 +2999,6 @@ async function setAlbumCover(id) {
   if (!photo || !state.ownerMode || !photo.series || !photo.cloudinaryId) return;
 
   try {
-    await ensureAlbumExists(photo.series, photo.cloudinaryId);
     const existing = state.albums.find(album => album.name === photo.series);
     await sbAlbumUpsert({
       name: photo.series,
@@ -3066,6 +3080,10 @@ function openAlbumEditor(name) {
   if (isNew) requestAnimationFrame(() => document.getElementById("albumNameField").focus());
 }
 
+function isArchiveFilter(name) {
+  return name === "all" || name === "starred";
+}
+
 async function saveAlbum(e) {
   e.preventDefault();
   const fd = new FormData(e.target);
@@ -3076,6 +3094,11 @@ async function saveAlbum(e) {
 
   if (!name) {
     document.getElementById("albumErr").textContent = "Collection name is required.";
+    return;
+  }
+
+  if (isArchiveFilter(name)) {
+    setText("albumErr", "Choose a different collection name. This one is used by an archive filter.");
     return;
   }
 
@@ -3131,32 +3154,6 @@ async function deleteAlbum() {
   }
 }
 
-async function ensureAlbumExists(name, fallbackCover = "") {
-  if (!name) return;
-
-  const existing = state.albums.find(album => album.name === name);
-  if (existing) {
-    if (!existing.coverCloudinaryId && fallbackCover) {
-      await sbAlbumUpsert({
-        name: existing.name,
-        description: existing.description || "",
-        coverCloudinaryId: fallbackCover,
-        sortOrder: existing.sortOrder || 0
-      });
-    }
-    return;
-  }
-
-  const album = {
-    name,
-    description: "",
-    coverCloudinaryId: fallbackCover || "",
-    sortOrder: 0
-  };
-  await sbAlbumUpsert(album);
-}
-
-
 function photoTimestamp(photo) {
   const source = photo.dateTaken || photo.uploadedAt;
   const time = parseDate(source).getTime();
@@ -3184,12 +3181,19 @@ function compact(values) {
   return values.map(str).filter(Boolean).join(" · ");
 }
 
-// A location that is only a "lat, lon" pair is EXIF spillover, not a place
-// name. Never show it to visitors; the coordinates field already keeps it.
+// Check each imported component and the combined field. Camera software
+// sometimes prefixes a place with its coordinates.
 const COORD_ONLY = /^-?\d{1,3}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?$/;
+function containsCoordinates(value) {
+  const text = str(value);
+  return COORD_ONLY.test(text)
+    || /(?:^|[^\d.])[+-]?\d{1,3}(?:\.\d+)?\s*°?\s*[NS]?\s*[,;]\s*[+-]?\d{1,3}(?:\.\d+)?(?:\s*°?\s*[EW])?(?=$|[^\d\w])/i.test(text)
+    || /\d{1,3}\s*°\s*\d{1,2}\s*['′]/.test(text);
+}
+
 function publicLocation(value) {
   const v = str(value);
-  return COORD_ONLY.test(v) ? "" : v;
+  return containsCoordinates(v) ? "" : v;
 }
 
 function uniq(values) {
@@ -3283,8 +3287,8 @@ function fmtFocal(value) {
 
 function titleize(name) {
   if (!name) return "Untitled";
-  const source = String(name).replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
-  return source ? source.replace(/\b\w/g, match => match.toUpperCase()) : "Untitled";
+  const source = String(name).normalize("NFC").replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").replace(/\s+/g, " ").trim();
+  return source ? source.replace(/^\p{Ll}/u, match => match.toUpperCase()) : "Untitled";
 }
 
 function viewerImageUrl(photo, transforms, retryImage) {
@@ -3411,22 +3415,26 @@ async function dbWrite(payload, label) {
   });
   const responseText = await res.text();
   if (!res.ok) {
-    const message = responseText;
-    console.error(`${label} failed`, message);
+    const message = res.headers.get("content-type")?.includes("text/plain") && responseText.length < 260
+      ? responseText : label + " failed. Check your connection and retry.";
     const error = new Error(message || `HTTP ${res.status}`);
     error.httpStatus = res.status;
     throw error;
   }
-  if (!responseText) return null;
   try {
-    return JSON.parse(responseText);
-  } catch (_) {
-    return null;
+    const result = JSON.parse(responseText);
+    if (result && typeof result === "object" && !Array.isArray(result)) return result;
+  } catch {
+    // An HTML error page or an empty response is never a confirmed write.
   }
+  throw new Error("The archive did not confirm this save. Please retry.");
 }
 
-async function sbUpsert(photo) {
-  await dbWrite({ table: "photos", op: "upsert", row: toRow(photo) }, "Photo save");
+async function sbUpsert(photo, creating = false) {
+  const result = await dbWrite({ table: "photos", op: creating ? "publish" : "upsert", row: toRow(photo) }, "Photo save");
+  if (creating && (result.saved !== true || result.id !== photo.id || result.cloudinary_id !== photo.cloudinaryId)) {
+    throw new Error("The archive did not confirm this photograph. Retry the same upload.");
+  }
 }
 
 async function sbDelete(id) {
@@ -3442,7 +3450,7 @@ async function sbDelete(id) {
     }
     return outcome;
   } catch (err) {
-    if (err?.httpStatus || err?.message === "Session expired.") throw err;
+    if (err?.httpStatus < 500 || err?.message === "Session expired.") throw err;
     const deleteError = new Error(err?.message || "The delete result could not be confirmed.");
     deleteError.deleteIndeterminate = true;
     throw deleteError;

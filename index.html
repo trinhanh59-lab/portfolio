@@ -158,10 +158,11 @@
         <div class="project-actions" id="collectionActions"></div>
       </div>
 
-      <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload photographs">
-        <strong>Drop or choose photographs</strong>
-        <p>Review your JPG, PNG, HEIC or WebP files before you publish.</p>
-      </div>
+      <button type="button" class="drop-zone" id="dropZone" aria-describedby="uploadHint">
+        <span class="btn">Choose photos</span>
+        <span class="drop-hint">or drop them here</span>
+        <span id="uploadHint">JPEG, PNG, HEIC or WebP. Review before publishing.</span>
+      </button>
 
       <div class="gallery-controls-row" id="galleryControls" hidden>
         <div class="filters" id="filterPills" role="group" aria-label="Filter by collection"></div>
@@ -214,7 +215,7 @@
 
       <figure class="about-figure" id="aboutFigure" hidden>
         <button type="button" id="aboutPhotoLink" aria-label="Open photograph">
-          <img id="aboutPhoto" alt="" loading="lazy" decoding="async" />
+          <img id="aboutPhoto" alt="" width="900" height="1200" loading="lazy" decoding="async" />
         </button>
         <figcaption id="aboutPhotoTitle"></figcaption>
       </figure>
@@ -234,25 +235,24 @@
     <div class="footer-shell">
       <p id="footerSecretTrigger">© 2026 Anh Trinh</p>
       <a href="#top">Back to top ↑</a>
-      <button class="owner-icon-btn" id="ownerBtn" type="button" title="Owner access" aria-label="Owner access">
+      <button class="owner-icon-btn" id="ownerBtn" type="button" title="Owner sign-in">
         <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <circle cx="8" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.25"/>
           <path d="M2.5 13.5C2.5 11 4.5 9 8 9C11.5 9 13.5 11 13.5 13.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
         </svg>
+        <span id="ownerBtnLabel">Upload photos</span>
       </button>
     </div>
   </footer>
 
-  <div class="owner-bar" id="ownerBar">
+  <div class="owner-bar" id="ownerBar" role="region" aria-label="Owner tools">
     <div class="owner-shell">
       <div class="owner-info">
-        <strong>Owner mode</strong>
-        <div class="upload-progress" id="uploadProgress">
-          <div class="upload-progress-fill" id="progressFill"></div>
-        </div>
+        <strong>Signed in</strong>
       </div>
       <div class="owner-actions">
-        <span class="status-txt" id="statusTxt" aria-live="polite">Ready.</span>
+        <span class="status-txt" id="statusTxt" role="status"></span>
+        <button class="text-link" id="viewUpload" type="button" hidden>View photo</button>
         <button type="button" class="btn-ghost" id="chooseUpload">Upload photos</button>
         <input id="uploadInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple hidden />
         <button class="btn-quiet" id="signOutBtn" type="button">Sign out</button>
@@ -266,19 +266,33 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
       <div class="modal-head">
         <div>
-          <h2 id="loginTitle">Owner sign-in</h2>
+          <h2 id="loginTitle">Upload photos</h2>
         </div>
         <button class="close-btn" data-close="loginOverlay" type="button" aria-label="Close owner sign-in">×</button>
       </div>
       <div class="modal-body">
         <form id="loginForm" class="login-grid">
+          <p id="loginNote">Sign in to add photos to your archive.</p>
           <div class="field">
-            <label for="pwField">Password</label>
+            <label for="pwField">Owner password</label>
             <input id="pwField" name="pw" type="password" autocomplete="current-password" required />
           </div>
           <p class="error-msg" id="loginErr" role="alert"></p>
-          <button class="btn btn-full" type="submit">Sign in</button>
+          <button class="btn btn-full" id="loginSubmit" type="submit">Sign in</button>
         </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="prepareOverlay">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="prepareTitle" aria-describedby="prepareNote">
+      <div class="modal-head">
+        <h2 id="prepareTitle">Preparing photos</h2>
+        <button type="button" class="btn-quiet" data-close="prepareOverlay">Cancel</button>
+      </div>
+      <div class="modal-body">
+        <p id="prepareNote" role="status">Reading files on this device…</p>
+        <progress id="prepareProgress" aria-label="Photos ready for review"></progress>
       </div>
     </div>
   </div>
@@ -292,13 +306,16 @@
         </div>
         <button class="close-btn" data-close="reviewOverlay" type="button" aria-label="Close upload review">×</button>
       </div>
-      <div class="modal-body">
+      <div class="modal-body" id="reviewBody">
+        <p id="reviewSkipped" class="error-msg" hidden></p>
+        <datalist id="collectionOptions"></datalist>
         <div class="review-list" id="reviewList"></div>
       </div>
       <div class="modal-foot">
-        <div>
-          <p class="field-note" id="reviewFootNote">Nothing is published until you save.</p>
+        <div class="review-status" tabindex="-1">
+          <p class="field-note" id="reviewFootNote" role="status" aria-atomic="true"></p>
           <p class="error-msg" id="reviewWarning" role="status" hidden></p>
+          <progress id="reviewProgress" aria-label="Photos processed" hidden></progress>
         </div>
         <div class="form-actions">
           <button class="btn-quiet" id="reviewCancelBtn" type="button">Cancel</button>
@@ -411,6 +428,7 @@
     </div>
   </div>
 
+  <script src="photo-files.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
