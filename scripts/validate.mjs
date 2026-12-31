@@ -272,10 +272,53 @@ async function expectFailure(promise, pattern) {
   try {
     await promise;
   } catch (error) {
-    assert(pattern.test(error.message), "Unexpected upload error: " + error.message);
+    assert(pattern.test(error.message), "Unexpected error: " + error.message);
     return;
   }
-  throw new Error("Invalid upload succeeded.");
+  throw new Error("Expected a rejected operation.");
+}
+
+// Public reads must handle the same per-request cap as the owner view. In
+// PostgREST the exact count is typically only present on the first response.
+const visitor = vm.createContext({
+  SB_TABLE: "photos", SB_ALBUMS_TABLE: "albums", SB_HDR: {}, SB_PAGE_SIZE: 1000,
+  SB_PUBLIC_COLS: publicColumns.join(","), SB_ALBUMS_PUBLIC_COLS: "name",
+  SUPABASE_URL: "https://local.invalid"
+});
+new vm.Script(applicationFunctions(["sbReadAll", "sbGetAll", "sbAlbumsGetAll", "fromRow", "fromAlbumRow"])).runInContext(visitor);
+for (const [readRows, key, order] of [
+  [visitor.sbGetAll, "id", "order_timestamp.desc,id.asc"],
+  [visitor.sbAlbumsGetAll, "name", "sort_order.asc,name.asc"]
+]) {
+  const entries = Array.from({ length: 30 }, (_, i) => ({ [key]: "item-" + i }));
+  const starts = [];
+  visitor.fetchWithTimeout = async (url, { headers }) => {
+    const start = Number(headers.Range.split("-")[0]);
+    starts.push(start);
+    assert(starts.length <= 5, "Visitor paging did not terminate");
+    assert(new URL(url).searchParams.get("order") === order, "Visitor order must break ties consistently");
+    assert(start || headers.Prefer === "count=exact", "Missing initial visitor row count");
+    const page = entries.slice(start, start + 7);
+    const range = start + "-" + (start + page.length - 1) + "/" + (start ? "*" : entries.length);
+    return Response.json(page, { status: 206, headers: { "Content-Range": range } });
+  };
+  const data = await readRows();
+  assert(starts.join(",") === "0,7,14,21,28" && data.length === entries.length &&
+    data.every((item, i) => item[key] === entries[i][key]), "Public archive is incomplete");
+  visitor.fetchWithTimeout = async () => Response.json([], { headers: { "Content-Range": "*/0" } });
+  assert(!(await readRows()).length, "Empty archive was rejected");
+  let attempts = 0;
+  visitor.fetchWithTimeout = async () => {
+    assert(++attempts <= 2, "Stopped making progress on a repeated page");
+    return Response.json(entries.slice(0, 1), { headers: { "Content-Range": "0-0/2" } });
+  };
+  await expectFailure(readRows(), /repeated|incomplete/);
+  attempts = 0;
+  visitor.fetchWithTimeout = async () => {
+    assert(++attempts <= 1, "Did not stop after an empty page");
+    return Response.json([], { headers: { "Content-Range": "*/2" } });
+  };
+  await expectFailure(readRows(), /incomplete/);
 }
 const clean = Buffer.from([255,216,255,218,0,2,13,255,0,255,209,11,255,217]);
 const privateSegment = Buffer.from([255,225,0,5,71,80,83]);

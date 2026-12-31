@@ -3370,29 +3370,44 @@ const SB_ALBUMS_PUBLIC_COLS = "name,description,cover_cloudinary_id,sort_order,c
 
 async function sbReadAll(table, columns, order, label) {
   const rows = [];
-  let start = 0;
+  const key = table === SB_TABLE ? "id" : "name";
+  const seen = new Set();
+  let total;
 
   while (true) {
+    const start = rows.length;
     const end = start + SB_PAGE_SIZE - 1;
     const res = await fetchWithTimeout(
       `${SUPABASE_URL}/rest/v1/${table}?select=${columns}&order=${order}`,
-      { headers: { ...SB_HDR, "Range": `${start}-${end}` } }
+      { headers: { ...SB_HDR, Range: `${start}-${end}`, ...(start === 0 ? { Prefer: "count=exact" } : {}) } }
     );
     if (!res.ok) {
-      console.error(`${label} fetch failed`, await res.text());
       throw new Error(`${label} fetch failed (HTTP ${res.status})`);
     }
 
     const page = await res.json();
-    if (!Array.isArray(page)) throw new Error(`${label} fetch returned invalid data`);
-    rows.push(...page);
-    if (page.length < SB_PAGE_SIZE) return rows;
-    start += page.length;
+    if (!Array.isArray(page) || page.length > SB_PAGE_SIZE) throw new Error(`${label} fetch returned invalid data`);
+    for (const entry of page) {
+      const id = entry?.[key];
+      if (typeof id !== "string" || !id || seen.has(id)) throw new Error(`${label} fetch returned incomplete or repeated data`);
+      seen.add(id);
+      rows.push(entry);
+    }
+    // A Supabase page can be shorter than the requested range. Keep the
+    // first exact count when later responses omit the total.
+    const count = /\/(\d+)$/.exec(res.headers.get("content-range") || "");
+    if (count) total = Number(count[1]);
+    if (total === undefined) {
+      if (page.length < SB_PAGE_SIZE) return rows;
+    } else {
+      if (rows.length === total) return rows;
+      if (!page.length || rows.length > total) throw new Error(`${label} fetch was incomplete`);
+    }
   }
 }
 
 async function sbGetAll() {
-  return (await sbReadAll(SB_TABLE, SB_PUBLIC_COLS, "order_timestamp.desc", "Photos")).map(fromRow);
+  return (await sbReadAll(SB_TABLE, SB_PUBLIC_COLS, "order_timestamp.desc,id.asc", "Photos")).map(fromRow);
 }
 
 // Owner mode needs the private columns too; those come through the
