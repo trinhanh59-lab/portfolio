@@ -56,7 +56,7 @@ for (const selector of [".hero-photo", ".detail-img-wrap img"]) {
   const rules = styles.split("\n" + selector + " {")[1]?.split("}")[0];
   assert(rules?.includes("object-fit: contain"), selector + " must show the complete photograph");
 }
-assert(/function renderGallery\([\s\S]*?class="photo-brick [^>]+>\s*<img [^>]*loading="lazy"/.test(app),
+assert(/function renderGallery\([\s\S]*?class="photo-brick" [^>]+>\s*<img [^>]*loading="lazy"/.test(app),
   "Gallery thumbnails no longer load on demand");
 assert(netlifyConfig.includes('publish = "dist"'), "Netlify must serve only the built visitor files");
 assert(netlifyConfig.includes('functions = "netlify/functions"'), "Owner function directory is missing");
@@ -109,11 +109,15 @@ assert(app.includes("First error: ${failureMessages[0]}"), "Upload failures lose
 assert(netlifyConfig.includes('from = "/api/*"'), "Netlify API redirect is missing");
 assert(netlifyConfig.includes("X-Content-Type-Options"), "Baseline security headers are missing");
 assert(app.includes('location: "Houston, Texas"'), "Public location is not based in Houston");
-assert(app.includes('label:    "Houston, Texas"'), "Live location label is not based in Houston");
+assert(app.includes('label:    SITE.location'), "Live location label is not based in Houston");
 assert(app.includes("lat:      29.7604"), "Houston weather latitude is missing");
 assert(app.includes("lon:      -95.3698"), "Houston weather longitude is missing");
 assert(app.includes('timezone: "America/Chicago"'), "Houston timezone is missing");
-assert(html.includes('id="footerSecretTrigger">© Anh Trinh · Houston, Texas · 2026'), "Footer location is not based in Houston");
+assert(html.includes('id="heroNowPlace">Houston, Texas'), "Base location is missing without JavaScript");
+assert(html.includes('id="footerSecretTrigger">© 2026 Anh Trinh'), "Photograph credit is missing");
+for (const target of html.matchAll(/\baria-(?:controls|labelledby|describedby)="([^"]+)"/g)) {
+  for (const id of target[1].split(/\s+/)) assert(htmlIds.has(id), "Missing accessible reference: " + id);
+}
 
 assert(app.includes('window.addEventListener("popstate"'), "Back/Forward route restoration is missing");
 assert(app.includes('portfolioPhotoEntry'), "Photo history entries are not distinguished from direct links");
@@ -196,7 +200,6 @@ const applyContext = vm.createContext({
   renderFilters: () => { routeRenderCount += 1; },
   renderProjectIntro: () => { routeRenderCount += 1; },
   renderGallery: () => { routeRenderCount += 1; },
-  initScrollReveal: () => {},
   syncDetailOverlayFromState: () => {},
   updateViewMeta: () => {},
   showSiteNotice: () => {},
@@ -206,5 +209,62 @@ const applyContext = vm.createContext({
 new vm.Script(applyPortfolioUrlStateSource, { filename: "app.js#applyPortfolioUrlState" }).runInContext(applyContext);
 applyContext.applyPortfolioUrlState({ source: "popstate" });
 assert(applyContext.state.searchQ === "quiet" && routeRenderCount === 0, "Closing a same-view photo loses the active search or focus target");
+
+// Check real filtering and viewer behavior, using only local fixture rows.
+function applicationFunctions(names) {
+  return names.map(name => {
+    const pattern = new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`, "m");
+    const source = app.match(pattern)?.[0];
+    assert(source, `Missing application function ${name}`);
+    return source;
+  }).join("\n");
+}
+const filters = vm.createContext({
+  state: {
+    activeAlbum: "Vietnam",
+    searchQ: "da nang",
+    photos: [
+      { id: "dock", series: "Vietnam", location: "Da Nang" },
+      { id: "walk", series: "Vietnam", title: "Hoi An" },
+      { id: "tower", series: "Japan", title: "Tokyo Tower" }
+    ]
+  }
+});
+const filterFunctions = ["str", "publicLocation", "searchTerm", "filtered", "viewerScope", "parseCoordinates"];
+const coordinatesPattern = app.match(/^const COORD_ONLY = .*$/m)?.[0];
+assert(coordinatesPattern, "Coordinate filter missing");
+new vm.Script(coordinatesPattern + "\n" + applicationFunctions(filterFunctions)).runInContext(filters);
+assert(filters.searchTerm(" Đà Nẵng ") === "da nang", "Location search lost its accent handling");
+assert(filters.publicLocation("12.345, -67.890") === "", "GPS pair is displayed as a place");
+assert(!filters.parseCoordinates("100, 200") && !filters.parseCoordinates("invalid"), "Invalid coordinates accepted");
+assert(filters.filtered(filters.viewerScope("dock")).length === 1, "Matching photo lost the search");
+assert(filters.filtered(filters.viewerScope("walk")).length === 2, "Nonmatching photo lost its collection");
+assert(filters.filtered(filters.viewerScope("tower")).length === 3, "Featured photo is stuck in another collection");
+assert(filters.filtered().length === 1 && filters.state.searchQ === "da nang", "Viewer changed the background gallery");
+
+// Use minimal file signatures to test the upload types without sending data.
+const uploads = vm.createContext({ File, COMPRESS_THRESH: 8 });
+new vm.Script(applicationFunctions(["imageFormat", "prepareFile"])).runInContext(uploads);
+for (const [signature, format, extension] of [
+  [[0xff, 0xd8, 0xff], "jpeg", "jpg"],
+  [Buffer.from("RIFF....WEBP"), "webp", "webp"]
+]) {
+  const file = new File([Uint8Array.from(signature)], "input.unknown");
+  assert(await uploads.imageFormat(file) === format, "Wrong file format detected");
+  const { preparedFile, keptOriginalBytes } = await uploads.prepareFile(file, format);
+  assert(keptOriginalBytes && preparedFile.name === `input.${extension}`
+    && preparedFile.type === `image/${format}`, `Incorrect ${format} file metadata`);
+}
+const invalidFile = new File(["unsupported"], "example.jpg", { type: "image/jpeg" });
+await uploads.imageFormat(invalidFile).then(
+  () => { throw new Error("A misleading filename was accepted"); },
+  error => assert(error.message.includes("JPEG"), "Unclear response to unsupported files")
+);
+const metadataReader = applicationFunctions(["extractMeta"]);
+assert(!/\b(?:fetch|reverseGeocode)\(/.test(metadataReader), "Metadata extraction must stay local");
+assert(/draft\.embeddedGps && fd\.get\("allowEmbeddedGps"\)[\s\S]*?await uploadPreparedFile/.test(app),
+  "GPS acknowledgement missing before upload");
+assert(app.includes("value.toFixed(2)") && html.includes('id="reviewWarning"'),
+  "The voluntary place lookup or upload warning has changed");
 
 console.log(`Validated ${htmlIds.size} HTML ids, ${directIdRefs.size} JavaScript references, and ${localAssets.size} local assets.`);

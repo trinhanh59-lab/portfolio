@@ -29,9 +29,13 @@
   <link rel="stylesheet" href="styles.css" />
   <noscript>
     <style>
-      .hero, .nav-toggle, #collections, #gallery, .hero-now { display: none; }
-      .nav { position: static; }
+      .hero > *, .nav-toggle, #collections, #gallery, .hero-now-live, #copyEmail, #ownerBtn { display: none; }
+      /* Include the notice and the wrapping navigation when returning to the top. */
+      .hero { padding: 0; gap: 0; scroll-margin-top: 100vh; }
+      .nav { position: static; height: auto; min-height: var(--nav-height); flex-wrap: wrap; }
+      .nav-links { display: flex; }
       .nav-dropdown, .nav-links a[href="#gallery"] { display: none; }
+      .closing { border: none; }
     </style>
   </noscript>
 </head>
@@ -55,7 +59,7 @@
       <div class="nav-dropdown">
         <button class="nav-dropdown-btn" type="button" aria-controls="navAlbumsDropdown" aria-expanded="false">
           Collections
-          <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6L8 10L12 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
         </button>
         <div class="nav-dropdown-menu" id="navAlbumsDropdown">
           <a href="#collections" class="nav-dropdown-item" data-series="all">View all collections</a>
@@ -79,29 +83,25 @@
 
   <main id="mainContent" tabindex="-1">
     <h1 class="sr-only">Anh Trinh · Street and travel photography</h1>
-    <section class="hero" id="top" aria-label="Featured photographs" aria-roledescription="carousel">
+    <section class="hero" id="top" tabindex="-1" aria-label="Featured photographs" aria-roledescription="carousel">
         <div class="hero-frame">
           <button class="hero-figure hidden" id="heroFigure" type="button" aria-label="View the featured photograph">
             <img class="hero-photo" id="heroCoverImg" alt="" fetchpriority="high" />
             <svg class="hero-expand" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
           </button>
-          <div class="hero-placeholder" id="heroPlaceholder">
-            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
-              <circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="3"/>
-              <path d="M24 4v9m0 22v9M4 24h9m22 0h9"/>
-            </svg>
-          </div>
         </div>
         <div class="hero-panel">
           <div class="hero-heading">
-            <p class="hero-eyebrow" id="heroEyebrow">Street &amp; travel photographs</p>
+            <p id="heroEyebrow">Street and travel</p>
             <span class="frame-count" id="heroCount" aria-hidden="true"></span>
           </div>
           <div class="hero-caption">
             <div id="heroCaption" aria-live="polite" aria-atomic="true">
               <h2 class="hero-title" id="heroCaptionTitle">Loading photographs…</h2>
-              <p class="hero-location" id="heroCaptionLoc"></p>
-              <p class="hero-date" id="heroDate"></p>
+              <p class="hero-byline">
+                <span id="heroCaptionLoc"></span>
+                <span id="heroDate"></span>
+              </p>
             </div>
             <div class="hero-actions">
               <a class="hero-enter" href="#collections">
@@ -115,10 +115,10 @@
           <div class="hero-navigation">
             <div id="heroStrip" class="hero-strip" role="group" aria-label="Choose a featured photograph" hidden></div>
             <div class="frame-controls" id="heroControls" hidden>
-              <button type="button" class="frame-step" id="heroPrev" aria-label="Previous featured photograph">
+              <button type="button" class="frame-step" id="heroPrev" aria-label="Previous featured photograph" aria-controls="heroFigure heroCaption">
                 <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 10H2m7-7-7 7 7 7"/></svg>
               </button>
-              <button type="button" class="frame-step" id="heroNext" aria-label="Next featured photograph">
+              <button type="button" class="frame-step" id="heroNext" aria-label="Next featured photograph" aria-controls="heroFigure heroCaption">
                 <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 10h18m-7-7 7 7-7 7"/></svg>
               </button>
             </div>
@@ -126,55 +126,59 @@
         </div>
     </section>
 
-    <section class="section" id="collections">
-      <div class="section-rule reveal">
-        <span class="rule-num">01</span>
-        <h2 class="rule-label">Collections</h2>
-        <div class="rule-line"></div>
+    <section class="section" id="collections" tabindex="-1" aria-labelledby="collectionsHeading">
+      <div class="section-heading">
+        <h2 id="collectionsHeading">Collections</h2>
+        <button class="btn-ghost hidden" id="newAlbumBtn" type="button">New collection</button>
         <div class="frame-controls" id="seriesControls" hidden>
-          <button type="button" class="frame-step" id="seriesPrev" aria-label="Scroll to previous collection" aria-controls="seriesWrap">←</button>
-          <button type="button" class="frame-step" id="seriesNext" aria-label="Scroll to next collection" aria-controls="seriesWrap">→</button>
+          <button type="button" class="frame-step" id="seriesPrev" aria-label="Scroll to previous collection" aria-controls="seriesWrap">
+            <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 10H2m7-7-7 7 7 7"/></svg>
+          </button>
+          <button type="button" class="frame-step" id="seriesNext" aria-label="Scroll to next collection" aria-controls="seriesWrap">
+            <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 10h18m-7-7 7 7-7 7"/></svg>
+          </button>
         </div>
       </div>
-      <button class="btn-ghost hidden" id="newAlbumBtn" type="button" style="margin-bottom:32px;">+ New Collection</button>
-      <div id="seriesWrap" class="stagger">
-        <div class="empty-placeholder">
-          Loading collections...
-        </div>
+      <div id="seriesWrap">
+        <div class="empty-placeholder">Loading collections…</div>
       </div>
     </section>
 
-
-
     <section class="section" id="gallery" tabindex="-1" aria-labelledby="galleryHeading">
-      <div class="section-rule reveal">
-        <span class="rule-num" id="galleryNumber">02</span>
-        <h2 class="rule-label" id="galleryHeading">Archive</h2>
-        <div class="rule-line"></div>
-        <span id="resultCount" class="frame-count" role="status" aria-atomic="true"></span>
+      <div class="archive-head" id="projectIntro">
+        <div class="archive-caption">
+          <div class="archive-title">
+            <button class="archive-back" type="button" data-series="all" hidden>Archive</button>
+            <h2 id="galleryHeading">Archive</h2>
+          </div>
+          <span id="resultCount" class="frame-count" role="status" aria-atomic="true"></span>
+          <span id="dateRange"></span>
+          <p class="project-summary" id="collectionSummary" hidden></p>
+        </div>
+        <div class="project-actions" id="collectionActions"></div>
       </div>
 
       <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload photographs">
-        <div class="drop-icon">↑</div>
-        <strong>Drop photos here</strong>
-        <p>JPG · PNG · HEIC · WEBP · every upload opens a review screen before publishing</p>
+        <strong>Drop or choose photographs</strong>
+        <p>Review your JPG, PNG, HEIC or WebP files before you publish.</p>
       </div>
 
-      <div id="projectIntro"></div>
-
       <div class="gallery-controls-row" id="galleryControls" hidden>
-        <div class="filter-pills" id="filterPills" role="group" aria-label="Filter by collection"></div>
+        <div class="filters" id="filterPills" role="group" aria-label="Filter by collection"></div>
         <div class="gallery-controls-right">
           <select class="sort-sel" id="collectionSelect" aria-label="Filter by collection"></select>
           <select class="sort-sel" id="sortSel" aria-label="Sort photographs">
             <option value="newest">Newest</option>
             <option value="oldest">Oldest</option>
-            <option value="title">A-Z</option>
+            <option value="title">Title A–Z</option>
           </select>
           <label class="sr-only" for="searchInput">Search photographs</label>
           <div class="search-wrap">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            <input class="search-input" id="searchInput" type="search" placeholder="Search photos" autocomplete="off" />
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input class="search-input" id="searchInput" type="search" placeholder="Search photos" autocomplete="off" aria-controls="galleryWrap" />
+            <button type="button" class="clear-search" id="clearSearch" aria-label="Clear search" hidden>
+              <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17"/></svg>
+            </button>
           </div>
           <div id="viewControls" role="group" aria-label="Archive layout">
             <button type="button" data-layout="grid" aria-label="Grid view" title="Grid view" aria-pressed="true" aria-controls="galleryWrap">
@@ -188,99 +192,50 @@
       </div>
 
       <div id="galleryWrap" data-layout="grid">
-        <div class="empty">
-          <h3>Loading selected work...</h3>
-          <p>The archive should appear in a moment.</p>
-          <div class="empty-actions" id="emptyActions"></div>
-        </div>
+        <div class="empty" role="status">Loading photographs…</div>
       </div>
     </section>
 
-    <section class="section section-about" id="about">
-      <div class="section-rule reveal">
-        <span class="rule-num">03</span>
-        <span class="rule-label">About</span>
-        <div class="rule-line"></div>
-      </div>
-
-      <div class="about-grid">
-        <div class="reveal">
-          <h2 class="section-display" id="aboutHeadline">Based in<br>Houston, Texas.</h2>
-          <figure class="about-figure" id="aboutFigure" hidden>
-            <img id="aboutPhoto" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="" loading="lazy" />
-            <figcaption class="about-figure-cap"><span id="aboutPhotoTitle"></span></figcaption>
-          </figure>
-        </div>
-        <div class="reveal" style="transition-delay:0.1s;">
-          <div class="hero-now" id="heroNow" role="group" aria-label="Houston local time and weather">
-            <span class="hero-now-place" id="heroNowPlace">Houston, Texas</span>
-            <span class="hero-now-live">
-              <span class="hero-now-wx" id="heroWeather" hidden>
-                <span class="hero-now-wx-icon" id="heroWeatherIcon" aria-hidden="true"></span>
-                <span id="heroWeatherText"></span>
-              </span>
-              <span class="hero-now-sep" id="heroNowSep" aria-hidden="true" hidden>·</span>
-              <span class="hero-now-time" id="heroClock"></span>
+    <div class="closing">
+      <section id="about" tabindex="-1" aria-labelledby="aboutHeadline">
+        <h2 id="aboutHeadline">About Anh</h2>
+        <p id="aboutText">I take most of these photographs on walks through cities. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don’t.</p>
+        <div class="hero-now" id="heroNow" role="group" aria-label="Home base, local time and weather">
+          <span>Based in <span id="heroNowPlace">Houston, Texas</span></span>
+          <span class="hero-now-live">
+            <span id="heroClock"></span>
+            <span id="heroWeather" hidden>
+              <span id="heroWeatherIcon" aria-hidden="true"></span>
+              <span id="heroWeatherText"></span>
             </span>
-          </div>
-          <p class="about-tagline" id="aboutTagline">Mostly cities, mostly on foot.</p>
-          <p class="about-body" id="aboutText">
-            I'm Anh. I photograph the places I pass through. Lately that means Vietnam, Japan, New York, the Bay Area, and Houston, where I live. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don't. The keepers end up here, grouped by place.
-          </p>
-          <div class="about-links">
-            <a class="btn" href="mailto:Trinhanh59@gmail.com" id="contactEmailBtn">Say hello</a>
-          </div>
+          </span>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <section class="section section-contact" id="contact">
-      <img class="contact-bg" id="contactBg" alt="" loading="lazy" decoding="async" fetchpriority="low" />
-      <div class="contact-veil" aria-hidden="true"></div>
-      <div class="contact-inner">
-        <div class="section-rule reveal">
-          <span class="rule-num">04</span>
-          <span class="rule-label">Contact</span>
-          <div class="rule-line"></div>
+      <figure class="about-figure" id="aboutFigure" hidden>
+        <button type="button" id="aboutPhotoLink" aria-label="Open photograph">
+          <img id="aboutPhoto" alt="" loading="lazy" decoding="async" />
+        </button>
+        <figcaption id="aboutPhotoTitle"></figcaption>
+      </figure>
+
+      <section id="contact" tabindex="-1" aria-labelledby="contactDisplay">
+        <h2 id="contactDisplay">Prints and licensing</h2>
+        <p id="contactSub">Email me the title, or use the inquiry link on any photograph to include it automatically.</p>
+        <div class="contact-actions">
+          <a href="mailto:Trinhanh59@gmail.com" id="contactEmailLink">Trinhanh59@gmail.com</a>
+          <button type="button" id="copyEmail">Copy email</button>
         </div>
-        <h2 class="contact-display reveal" id="contactDisplay">If one of these<br>belongs on your wall, <em>say so.</em></h2>
-        <p class="contact-sub reveal" id="contactSub" style="transition-delay:0.08s;">Prints and licensing start with an email. So does telling me which one stayed with you.</p>
-        <div class="contact-actions reveal" style="transition-delay:0.16s;">
-          <a class="btn" href="mailto:Trinhanh59@gmail.com" id="contactEmailLink">Trinhanh59@gmail.com</a>
-        </div>
-        <p class="contact-signoff reveal" style="transition-delay:0.24s;">Yours,<br><span class="contact-signature">Anh</span></p>
-      </div>
-    </section>
+      </section>
+    </div>
   </main>
 
   <footer>
     <div class="footer-shell">
-      <div class="footer-mark">
-        <span class="at-monogram" aria-hidden="true">
-          <svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">
-            <circle cx="24" cy="24" r="22" fill="none" stroke="currentColor" stroke-width="1.25" stroke-dasharray="0.4 2.6" stroke-linecap="round"/>
-            <text x="24" y="30" text-anchor="middle" font-family="Cormorant, Georgia, serif" font-style="italic" font-weight="400" font-size="20" fill="currentColor">AT</text>
-          </svg>
-        </span>
-        <div class="footer-credit">
-          <p id="footerSecretTrigger">© Anh Trinh · Houston, Texas · 2026</p>
-          <p class="footer-sign"><a href="#top">Back to top ↑</a></p>
-        </div>
-      </div>
-
-      <dl class="colophon" aria-label="Colophon">
-        <div class="colophon-row">
-          <dt>Shot on</dt>
-          <dd>A Fujifilm X100VI, plus whatever phone was in my pocket.</dd>
-        </div>
-        <div class="colophon-row">
-          <dt>Set in</dt>
-          <dd>Cormorant, DM Sans, DM Mono &amp; Caveat.</dd>
-        </div>
-      </dl>
-
+      <p id="footerSecretTrigger">© 2026 Anh Trinh</p>
+      <a href="#top">Back to top ↑</a>
       <button class="owner-icon-btn" id="ownerBtn" type="button" title="Owner access" aria-label="Owner access">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <circle cx="8" cy="5.5" r="2.5" stroke="currentColor" stroke-width="1.25"/>
           <path d="M2.5 13.5C2.5 11 4.5 9 8 9C11.5 9 13.5 11 13.5 13.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
         </svg>
@@ -291,18 +246,15 @@
   <div class="owner-bar" id="ownerBar">
     <div class="owner-shell">
       <div class="owner-info">
-        <strong><span class="owner-dot"></span>Owner mode</strong>
-        <p>Upload, review, edit, and curate the archive.</p>
+        <strong>Owner mode</strong>
         <div class="upload-progress" id="uploadProgress">
           <div class="upload-progress-fill" id="progressFill"></div>
         </div>
       </div>
       <div class="owner-actions">
         <span class="status-txt" id="statusTxt" aria-live="polite">Ready.</span>
-        <label class="upload-btn btn-ghost">
-          Upload photos
-          <input id="uploadInput" type="file" accept="image/*,.heic,.heif" multiple />
-        </label>
+        <button type="button" class="btn-ghost" id="chooseUpload">Upload photos</button>
+        <input id="uploadInput" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif" multiple hidden />
         <button class="btn-quiet" id="signOutBtn" type="button">Sign out</button>
       </div>
     </div>
@@ -314,8 +266,7 @@
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="loginTitle">
       <div class="modal-head">
         <div>
-          <p class="modal-head-label">Owner access</p>
-          <h3 id="loginTitle">Unlock the archive tools</h3>
+          <h2 id="loginTitle">Owner sign-in</h2>
         </div>
         <button class="close-btn" data-close="loginOverlay" type="button" aria-label="Close owner sign-in">×</button>
       </div>
@@ -323,11 +274,10 @@
         <form id="loginForm" class="login-grid">
           <div class="field">
             <label for="pwField">Password</label>
-            <input id="pwField" name="pw" type="password" autocomplete="current-password" placeholder="Owner password" required />
+            <input id="pwField" name="pw" type="password" autocomplete="current-password" required />
           </div>
-          <p class="field-note">Enter the portfolio owner password to manage uploads and edits.</p>
-          <p class="error-msg" id="loginErr" aria-live="polite"></p>
-          <button class="btn btn-full" type="submit">Enter owner mode</button>
+          <p class="error-msg" id="loginErr" role="alert"></p>
+          <button class="btn btn-full" type="submit">Sign in</button>
         </form>
       </div>
     </div>
@@ -338,7 +288,7 @@
       <div class="modal-head">
         <div>
           <p class="modal-head-label" id="reviewLabel">Review upload</p>
-          <h3 id="reviewTitle">Check extracted metadata</h3>
+          <h2 id="reviewTitle">Check photograph details</h2>
         </div>
         <button class="close-btn" data-close="reviewOverlay" type="button" aria-label="Close upload review">×</button>
       </div>
@@ -346,8 +296,11 @@
         <div class="review-list" id="reviewList"></div>
       </div>
       <div class="modal-foot">
-        <p class="field-note" id="reviewFootNote">Nothing is published until you save.</p>
-        <div style="display:flex;gap:10px;">
+        <div>
+          <p class="field-note" id="reviewFootNote">Nothing is published until you save.</p>
+          <p class="error-msg" id="reviewWarning" role="status" hidden></p>
+        </div>
+        <div class="form-actions">
           <button class="btn-quiet" id="reviewCancelBtn" type="button">Cancel</button>
           <button class="btn" id="reviewSaveBtn" type="button">Save to portfolio</button>
         </div>
@@ -356,7 +309,7 @@
   </div>
 
   <div class="modal-overlay" id="detailOverlay">
-    <div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" aria-describedby="viewerStatus">
       <div class="detail-bar">
         <button class="detail-close" data-close="detailOverlay" type="button" aria-label="Close photograph details">
           <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17"/></svg>
@@ -369,13 +322,19 @@
           </svg>
           <span>Hide details</span>
         </button>
-        <p class="detail-counter" id="detailCounter">Photograph</p>
-        <button class="detail-nav-btn" id="prevBtn" type="button" aria-label="Previous photograph">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 12H2m8-8-8 8 8 8"/></svg>
-        </button>
-        <button class="detail-nav-btn" id="nextBtn" type="button" aria-label="Next photograph">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12h20m-8-8 8 8-8 8"/></svg>
-        </button>
+        <p class="sr-only" role="status" aria-atomic="true" id="viewerStatus"></p>
+        <p class="detail-counter" aria-hidden="true">
+          <span id="detailScope"></span>
+          <span id="detailCounter"></span>
+        </p>
+        <div class="frame-controls">
+          <button class="detail-nav-btn" id="prevBtn" type="button" aria-label="Previous photograph">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 12H2m8-8-8 8 8 8"/></svg>
+          </button>
+          <button class="detail-nav-btn" id="nextBtn" type="button" aria-label="Next photograph">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12h20m-8-8 8 8-8 8"/></svg>
+          </button>
+        </div>
       </div>
       <div class="detail-layout">
         <div class="detail-img-wrap" id="detailImgWrap">
@@ -383,17 +342,13 @@
             <p role="status">This photograph couldn’t load.</p>
             <button id="detailRetry" class="btn-ghost" type="button">Try again</button>
           </div>
-          <img id="detailImg" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Photograph" />
+          <img id="detailImg" alt="Photograph" />
         </div>
         <div class="detail-info" id="detailInfo">
-          <h2 class="detail-title" id="detailTitle" aria-live="polite" aria-atomic="true">—</h2>
-          <div class="detail-tools">
-            <div class="detail-tags" id="detailTags"></div>
-            <div id="detailShareActions"></div>
-          </div>
+          <h2 class="detail-title" id="detailTitle">—</h2>
           <p class="detail-desc" id="detailDesc">—</p>
-          <div class="detail-sep"></div>
-          <div class="meta-grid" id="detailMeta"></div>
+          <dl class="meta-grid" id="detailMeta"></dl>
+          <div id="detailShareActions"></div>
           <div class="detail-actions" id="detailActions"></div>
         </div>
       </div>
@@ -405,7 +360,7 @@
       <div class="modal-head">
         <div>
           <p class="modal-head-label" id="albumModalLabel">Collection</p>
-          <h3 id="albumModalTitle">New Collection</h3>
+          <h2 id="albumModalTitle">New collection</h2>
         </div>
         <button class="close-btn" data-close="albumOverlay" type="button" aria-label="Close collection editor">×</button>
       </div>
@@ -417,18 +372,18 @@
             <p class="field-note" id="albumNameNote"></p>
           </div>
           <div class="field">
-            <label for="albumDescField">Description <span style="color:var(--muted2);font-weight:300;">optional</span></label>
-            <textarea id="albumDescField" name="description" placeholder="A short note that frames this body of work..." rows="3"></textarea>
+            <label for="albumDescField">Description <span>(optional)</span></label>
+            <textarea id="albumDescField" name="description" placeholder="A note about this collection" rows="3"></textarea>
           </div>
           <div class="field">
-            <label for="albumSortField">Collection order <span style="color:var(--muted2);font-weight:300;">optional</span></label>
+            <label for="albumSortField">Collection order <span>(optional)</span></label>
             <input id="albumSortField" name="sortOrder" type="number" min="1" step="1" placeholder="Lower numbers appear first" />
             <p class="field-note">Leave blank to let the site order collections automatically.</p>
           </div>
           <p class="field-note">Set a collection cover from any photograph inside that collection.</p>
-          <p class="error-msg" id="albumErr" aria-live="polite"></p>
-          <div style="display:flex;gap:10px;justify-content:space-between;align-items:center;">
-            <button type="button" class="btn-danger hidden" id="albumDeleteBtn" style="border-radius:999px;border:1px solid rgba(224,112,112,0.35);color:var(--danger);cursor:pointer;background:transparent;padding:8px 18px;font-size:0.82rem;">
+          <p class="error-msg" id="albumErr" role="alert"></p>
+          <div class="form-actions">
+            <button type="button" class="btn-danger hidden" id="albumDeleteBtn">
               Delete collection
             </button>
             <button class="btn" type="submit">Save collection</button>
@@ -442,8 +397,7 @@
     <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmMsg">
       <div class="modal-head">
         <div>
-          <p class="modal-head-label">Confirm</p>
-          <h3 id="confirmTitle">Delete this photograph?</h3>
+          <h2 id="confirmTitle">Delete this photograph?</h2>
         </div>
         <button class="close-btn" data-close="confirmOverlay" type="button" aria-label="Close delete confirmation">×</button>
       </div>
@@ -451,7 +405,7 @@
         <p id="confirmMsg">This will permanently remove the photo. It cannot be undone.</p>
         <div class="confirm-actions">
           <button class="btn-quiet" data-close="confirmOverlay" type="button">Cancel</button>
-          <button class="btn btn-danger" id="confirmDeleteBtn" type="button" style="background:#e07070;color:#080808;border-color:transparent;">Delete</button>
+          <button class="btn-danger" id="confirmDeleteBtn" type="button">Delete</button>
         </div>
       </div>
     </div>

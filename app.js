@@ -2,30 +2,58 @@ const SITE = {
   name: "Anh Trinh",
   pageTitle: "Anh Trinh | Photography",
   metaDescription: "Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area.",
-  eyebrow: "Street & travel photographs",
   // Lead with Shinjuku while it remains featured. Unstarring it returns
   // the opening selection to the newest featured photograph.
   openingPhotoId: "b80643a9-bebc-4242-94c2-86278988be6a",
-  aboutHeadline: "Based in<br>Houston, Texas.",
-  aboutTagline: "Mostly cities, mostly on foot.",
-  aboutText: "I'm Anh. I photograph the places I pass through. Lately that means Vietnam, Japan, New York, the Bay Area, and Houston, where I live. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don't. The keepers end up here, grouped by place.",
-  contactDisplay: "If one of these<br>belongs on your wall, <em>say so.</em>",
-  contactSub: "Prints and licensing start with an email. So does telling me which one stayed with you.",
+  // The closing photograph is from Anh's home city. If it is withdrawn,
+  // let the text stand on its own instead of substituting another location.
+  aboutPhotoId: "7ef40913-287a-4fc7-b044-a150333062f5",
   location: "Houston, Texas",
   email: "Trinhanh59@gmail.com",
-  instagramUrl: "",
   siteUrl: "https://anhphotography.netlify.app"
 };
 
 // Local time and weather in About. Open-Meteo doesn't require an API key.
 // To re-base the site, change lat/lon/timezone/label. unit: "fahrenheit" or "celsius".
 const PLACE = {
-  label:    "Houston, Texas",
+  label:    SITE.location,
   lat:      29.7604,
   lon:      -95.3698,
   timezone: "America/Chicago",
   unit:     "fahrenheit"
 };
+
+// The public catalogue has titles but no alt-text or dimensions columns.
+// Match the photographs by permanent ID, independent of titles, filters and order.
+const PHOTO_NOTES = {
+  "9b4ffa7c-8f90-4f66-bc72-5d603467bb06": [3/4, "A motorcycle stands beside fishing boats flying red flags across from the city skyline."],
+  "87d9e843-92b0-4f5f-b734-2c9183355704": [3/4, "Crowds walk beneath rows of glowing red lanterns at night."],
+  "2990d432-b33d-4116-9cb7-45f48ee2a637": [3/2, "Warm light spills from an upstairs room lined with plants and red lanterns."],
+  "ae33dd02-16e4-4735-ada0-61055cf7e78e": [3/2, "A person stands in a narrow blue boat alongside a larger wooden vessel."],
+  "091b458a-0b49-4bd8-9349-19b8a2e69b49": [3/4, "Bare branches frame the rooftops of Kyoto, with a white tower and mountains in the distance."],
+  "b3a577a9-9bb5-41a0-8bff-5b89ba380f96": [2/3, "A narrow lane descends beside a long wooden wall towards a pagoda."],
+  "2e6503a4-71c6-4008-b6e7-1e75890d0192": [4/3, "A wooden pavilion and autumn trees reflect in a pond."],
+  "7777aff0-944b-49ae-a7ec-70934a997dbd": [3/4, "A white car passes illuminated storefronts on a city street at night."],
+  "c9e0a5a0-dd3c-4863-b45e-63fa577a921b": [2/3, "Red steel latticework rises into a deep blue sky beneath a canopy of leaves."],
+  "5c1eebd1-3699-4b05-a4b6-5a72bd5034db": [2/3, "A sunlit red pagoda stands above the dark curved roofs of the temple."],
+  "b80643a9-bebc-4242-94c2-86278988be6a": [3/2, "An almost empty avenue runs between tall buildings, with white arrows painted on the sunlit road."],
+  "e9667465-fc88-4f68-96eb-ec74ce514b34": [2/3, "Rail tracks divide two crowded platforms under a gold-lit vaulted ceiling."],
+  "d460a38f-2de6-4b0f-b76f-b8d773b8a692": [2/3, "The Golden Gate Bridge crosses blue water beyond a hillside of shrubs."],
+  "732172bd-d302-43db-95cb-cbe6010f5189": [3/4, "People look out over the city from a hillside path beside a low white wall."],
+  "3f27ac23-e65c-4cd8-a0bb-76e29c5da1a3": [3/4, "A statue on a stone pedestal lines up with the gold-trimmed dome of City Hall."],
+  "1890d69c-a0ed-474d-b49b-84ec711f52d6": [3/4, "A steep street slopes past trees, buildings and parked motorcycles towards distant mountains."],
+  "14730b49-953f-48c4-a25e-d06ac1f1c1cb": [4/3, "A red-roofed building crowns a green hill against hazy blue mountains."],
+  "67c9ea39-d420-4717-890c-d67112ae45bc": [4/3, "Trees and rooftops frame layers of mountain ridges beneath bright clouds."],
+  "6dbe8ddd-741a-4174-8eb1-010803925e0c": [4/3, "Two red flags flank the clock on the façade of Bến Thành Market."],
+  "6d9a2ed8-c9c9-4bae-9b2a-4349e90925e8": [3/4, "The Brooklyn Bridge crosses the foreground beneath One World Trade Center."],
+  "fd95c485-ac4a-42ee-8c1e-8fdc4fe96e4d": [3/4, "An aerial view of Manhattan’s street grid, waterways and bridges through blue haze."],
+  "7ef40913-287a-4fc7-b044-a150333062f5": [3/4, "A dark tower catches a strip of sunlight under pink and orange clouds over Houston."],
+  "76499c3d-4efa-4bec-ace4-f2e245fc5d0b": [3/2, "City lights trace the shore beneath an aircraft wing, with a brightly lit vessel on the water."]
+};
+
+function photoDescription(photo) {
+  return PHOTO_NOTES[photo.id]?.[1] || photo.description || photo.title || "Untitled photograph";
+}
 
 // Owner auth and all writes go through Netlify functions (/api/*).
 // No passwords or private keys live in this file. See netlify/functions/.
@@ -54,7 +82,6 @@ const DATA_FETCH_TIMEOUT_MS = 12000;
 const API_FETCH_TIMEOUT_MS = 25000;
 const IMAGEKIT_UPLOAD_TIMEOUT_MS = 60000;
 const SB_PAGE_SIZE = 1000;
-const REVEAL_FAILSAFE_MS = 2500;
 const PORTFOLIO_HISTORY_KEY = "portfolioRoute";
 
 function getSessionValue(key) {
@@ -103,8 +130,7 @@ const state = {
   sortOrder:       "newest",
   activeId:        null,
   heroPhotoId:     null,
-  contactPhotoId:  null,
-  aboutPhotoId:    null,
+  viewerScope:     null,
   reviewMode:      "create",
   reviewQueue:     [],
   reviewUrls:      [],
@@ -131,12 +157,8 @@ const MAX_DIMENSION   = 4800;
 const COMPRESS_THRESH = 8;
 
 document.addEventListener("DOMContentLoaded", async () => {
-  // Reveal effects are progressive enhancement. If this script never runs,
-  // the CSS leaves the static page visible instead of hiding it permanently.
-  document.documentElement.classList.add("reveal-enabled");
-  initScrollReveal();
   applySiteContent();
-  initNavScroll();
+  initSectionNavigation();
   initRightNow();
   bindEvents();
   initPortfolioHistory();
@@ -154,31 +176,9 @@ document.addEventListener("DOMContentLoaded", async () => {
 function applySiteContent() {
   document.title = SITE.pageTitle;
   setText("navBrand", SITE.name);
-  setText("heroEyebrow", SITE.eyebrow);
-  setHTML("aboutHeadline", SITE.aboutHeadline);
-  setText("aboutTagline", SITE.aboutTagline);
-  setText("aboutText", SITE.aboutText);
-  setHTML("contactDisplay", SITE.contactDisplay);
-  setText("contactSub", SITE.contactSub);
-  setText("footerSecretTrigger", `© ${SITE.name} · ${SITE.location} · ${new Date().getFullYear()}`);
-
-  const mailto = `mailto:${SITE.email}`;
-  setAttr("contactEmailBtn", "href", mailto);
-  setAttr("contactEmailLink", "href", mailto);
+  setText("footerSecretTrigger", `© ${new Date().getFullYear()} ${SITE.name}`);
+  setAttr("contactEmailLink", "href", `mailto:${SITE.email}`);
   setText("contactEmailLink", SITE.email);
-
-  const instaIds = ["igBtn", "contactInstagramLink"];
-  const hasInstagram = !isPlaceholderInstagram(SITE.instagramUrl);
-  instaIds.forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    if (hasInstagram) {
-      el.href = SITE.instagramUrl;
-      el.classList.remove("hidden");
-    } else {
-      el.classList.add("hidden");
-    }
-  });
 
   setAttr("metaDescription", "content", SITE.metaDescription);
   setAttr("ogTitle", "content", SITE.pageTitle);
@@ -273,9 +273,10 @@ function resolvePortfolioUrlState(requested = readPortfolioUrl()) {
 }
 
 function activePortfolioRoute(photoId = state.activeId || "") {
+  const album = photoId && state.viewerScope ? state.viewerScope.activeAlbum : state.activeAlbum;
   return {
-    collection: state.activeAlbum !== "all" && state.activeAlbum !== "starred" ? state.activeAlbum : "",
-    view: state.activeAlbum === "starred" ? "featured" : "",
+    collection: album !== "all" && album !== "starred" ? album : "",
+    view: album === "starred" ? "featured" : "",
     photo: photoId
   };
 }
@@ -334,18 +335,23 @@ function applyPortfolioUrlState({ render = true, announce = true, source = "refr
   if (!portfolioRouteReady) return false;
 
   const resolved = resolvePortfolioUrlState();
-  const sameView = state.activeAlbum === resolved.activeAlbum;
+  // Forward can reopen a photograph outside the current search or collection.
+  const fromGallery = resolved.activeId && history.state?.portfolioPhotoEntry &&
+    (source === "popstate" || initialPortfolioRouteApplied);
+  const sameView = fromGallery || state.activeAlbum === resolved.activeAlbum;
   const preserveSearch = sameView
     && Boolean(state.searchQ)
     && (source === "popstate" || (source === "refresh" && initialPortfolioRouteApplied));
   const viewChanged = !sameView || (!preserveSearch && Boolean(state.searchQ));
-  state.activeAlbum = resolved.activeAlbum;
+  if (!fromGallery) state.activeAlbum = resolved.activeAlbum;
   state.activeId = resolved.activeId;
   if (!preserveSearch) {
     state.searchQ = "";
     const search = document.getElementById("searchInput");
     if (search) search.value = "";
   }
+
+  state.viewerScope = resolved.activeId ? viewerScope(resolved.activeId, resolved.activeAlbum) : null;
 
   if (resolved.needsNormalization) {
     commitPortfolioUrl(resolved.route, {
@@ -358,7 +364,6 @@ function applyPortfolioUrlState({ render = true, announce = true, source = "refr
     renderFilters();
     renderProjectIntro();
     renderGallery();
-    initScrollReveal();
   }
   syncDetailOverlayFromState();
   updateViewMeta();
@@ -408,7 +413,7 @@ function buildDetailRenderKey(photo) {
     searchQ: state.searchQ,
     sortOrder: state.sortOrder,
     photo,
-    photoOrder: filtered().map(item => item.id)
+    photoOrder: filtered(state.viewerScope || state).map(item => item.id)
   });
 }
 
@@ -464,7 +469,7 @@ function updateViewMeta() {
     canonicalRoute = { collection: group.name };
   } else if (state.activeAlbum === "starred") {
     title = `Featured | ${SITE.name} Photography`;
-    description = "A focused edit of photographs from the archive.";
+    description = `Street and travel photographs selected by ${SITE.name}.`;
     previewPhoto = state.photos.find(item => item.starred && item.cloudinaryId);
     canonicalRoute = { view: "featured" };
   } else {
@@ -598,11 +603,6 @@ function setText(id, value) {
   if (el) el.textContent = value;
 }
 
-function setHTML(id, value) {
-  const el = document.getElementById(id);
-  if (el) el.innerHTML = value;
-}
-
 function setAttr(id, attr, value) {
   const el = document.getElementById(id);
   if (el) el.setAttribute(attr, value);
@@ -641,44 +641,60 @@ async function fetchWithTimeout(url, init = {}, timeoutMs = DATA_FETCH_TIMEOUT_M
   }
 }
 
-let revealObserver = null;
-
-function initScrollReveal() {
-  const targets = document.querySelectorAll(".reveal, .reveal-fast, .stagger");
-  if (typeof IntersectionObserver !== "function" || prefersReducedMotion()) {
-    document.documentElement.classList.remove("reveal-enabled");
-    targets.forEach(el => el.classList.add("visible"));
-    return;
-  }
-
-  if (!revealObserver) {
-    revealObserver = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("visible");
-        revealObserver.unobserve(entry.target);
-      });
-    }, { threshold: 0.08, rootMargin: "0px 0px -40px 0px" });
-  }
-
-  targets.forEach(el => {
-    if (el.classList.contains("visible")) return;
-    revealObserver.observe(el);
-    setTimeout(() => {
-      el.classList.add("visible");
-      revealObserver?.unobserve(el);
-    }, REVEAL_FAILSAFE_MS);
-  });
-}
-
-function initNavScroll() {
+function initSectionNavigation() {
   const nav = document.getElementById("mainNav");
-  const onScroll = () => nav.classList.toggle("scrolled", window.scrollY > 40);
-  onScroll();
-  window.addEventListener("scroll", onScroll, { passive: true });
+  const sections = ["collections", "gallery", "about", "contact"].map(id => document.getElementById(id));
+  const about = document.getElementById("about");
+  const links = document.querySelectorAll(".nav-links > a, .nav-dropdown-btn, .mobile-menu-panel > a");
+  let queued = false;
+  let current;
+  function update() {
+    queued = false;
+    const boundary = nav.getBoundingClientRect().bottom + Math.min(140, innerHeight * 0.2);
+    let section = sections.filter(el => el.getBoundingClientRect().top <= boundary).at(-1)?.id;
+    if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) {
+      // About and Contact can both be visible at the bottom on wide screens.
+      const aboutVisible = about.getBoundingClientRect().bottom > nav.getBoundingClientRect().bottom;
+      section = location.hash === "#about" && aboutVisible ? "about" : "contact";
+    }
+    if (section === current) return;
+    current = section;
+    for (const link of links) {
+      if ((link.hash || "#collections") === "#" + section) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    }
+  }
+  const schedule = () => {
+    if (!queued) requestAnimationFrame(update);
+    queued = true;
+  };
+  for (const event of ["scroll", "resize", "hashchange"]) window.addEventListener(event, schedule, { passive: true });
+  // A text-size change can switch navigation layouts without a width breakpoint.
+  const toggle = document.getElementById("navToggle");
+  const ownerBar = document.getElementById("ownerBar");
+  const observer = new ResizeObserver(() => {
+    if (!toggle.getClientRects().length && !document.getElementById("mobileMenu").hidden) setMobileMenu(false);
+    document.documentElement.style.setProperty("--nav-offset", nav.offsetHeight + "px");
+    document.documentElement.style.setProperty("--owner-offset", ownerBar.offsetHeight + "px");
+    schedule();
+  });
+  observer.observe(nav);
+  observer.observe(ownerBar);
+  update();
 }
 
 function bindEvents() {
+  document.getElementById("copyEmail").addEventListener("click", async () => {
+    try {
+      await copyText(SITE.email);
+      showSiteNotice("Email address copied.");
+    } catch {
+      showSiteNotice("Select the email address to copy it.");
+    }
+  });
+  document.getElementById("heroFigure").addEventListener("click", event => {
+    if (state.heroPhotoId) openDetail(state.heroPhotoId, { opener: event.currentTarget });
+  });
   document.getElementById("heroPrev").addEventListener("click", () => stepHero(-1));
   document.getElementById("heroNext").addEventListener("click", () => stepHero(1));
   document.getElementById("heroStrip").addEventListener("click", event => {
@@ -716,6 +732,20 @@ function bindEvents() {
   document.getElementById("seriesNext").addEventListener("click", () => stepSeries(1));
   window.addEventListener("resize", syncSeriesControls);
   document.getElementById("mainContent").addEventListener("error", handleArchiveImageError, true);
+  document.getElementById("galleryWrap").addEventListener("load", event => {
+    const image = event.target;
+    if (!(image instanceof HTMLImageElement) || !image.naturalHeight) return;
+    const frame = image.closest(".photo-brick");
+    if (!frame) return;
+    // Newly uploaded images have no recorded dimensions. Use their actual
+    // ratio once loaded and keep that ratio when reordering this session.
+    const ratio = image.naturalWidth / image.naturalHeight;
+    if (Math.abs(ratio - Number(frame.style.getPropertyValue("--ratio"))) > 0.005) {
+      frame.style.setProperty("--ratio", ratio);
+      const photo = state.photos.find(item => item.id === frame.dataset.photoId);
+      if (photo) photo.previewRatio = ratio;
+    }
+  }, true);
   document.getElementById("detailRetry").addEventListener("click", () => {
     const photo = state.photos.find(item => item.id === state.activeId);
     if (photo) {
@@ -735,15 +765,32 @@ function bindEvents() {
   document.getElementById("signOutBtn").addEventListener("click", signOut);
 
   document.getElementById("uploadInput").addEventListener("change", e => {
-    const files = Array.from(e.target.files || []).filter(isImageFile);
+    const files = Array.from(e.target.files || []);
     e.target.value = "";
     if (files.length) processFiles(files);
   });
 
-  document.getElementById("heroUploadBtn").addEventListener("click", () => {
-    document.getElementById("uploadInput").click();
-  });
+  for (const id of ["heroUploadBtn", "chooseUpload"]) {
+    document.getElementById(id).addEventListener("click", () => {
+      if (state.ownerMode && !state.uploading) document.getElementById("uploadInput").click();
+    });
+  }
 
+  const reviewList = document.getElementById("reviewList");
+  reviewList.addEventListener("click", event => {
+    const button = event.target.closest("[data-lookup-place]");
+    if (button) lookUpPlace(button);
+  });
+  reviewList.addEventListener("input", event => {
+    if (event.target.name === "allowEmbeddedGps") syncReviewSave();
+    if (event.target.name === "coordinates" || event.target.name === "location") {
+      const form = event.target.form;
+      form.elements.location.setCustomValidity("");
+      placeLookups.get(form)?.abort();
+      form.querySelector("[data-place-status]").textContent = "";
+      form.querySelector(".place-lookup").hidden = !parseCoordinates(form.elements.coordinates.value);
+    }
+  });
   document.getElementById("reviewCancelBtn").addEventListener("click", closeReview);
   document.getElementById("reviewSaveBtn").addEventListener("click", saveReview);
 
@@ -805,16 +852,33 @@ function bindEvents() {
     }
   });
 
-  let searchTimer = null;
-  document.getElementById("searchInput").addEventListener("input", e => {
+  const search = document.getElementById("searchInput");
+  const clear = document.getElementById("clearSearch");
+  let searchTimer;
+  search.addEventListener("input", () => {
+    clear.hidden = !search.value;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
-      // Read the field at fire time: a filter click may have cleared it since.
-      const q = e.target.value.trim().toLowerCase();
+      // A collection change may have cleared the field since typing.
+      const q = searchTerm(search.value);
       if (q === state.searchQ) return;
       state.searchQ = q;
       renderGallery();
     }, 150);
+  });
+  const clearSearch = () => {
+    clearTimeout(searchTimer);
+    search.value = state.searchQ = "";
+    clear.hidden = true;
+    renderGallery();
+    search.focus();
+  };
+  clear.addEventListener("click", clearSearch);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape" && search.value) {
+      event.preventDefault();
+      clearSearch();
+    }
   });
 
   document.getElementById("collectionSelect").addEventListener("change", event => {
@@ -824,9 +888,6 @@ function bindEvents() {
   document.getElementById("sortSel").addEventListener("change", e => {
     state.sortOrder = e.target.value;
     sortPhotos();
-    state.albumGroups = buildAlbumGroups(state.photos, state.albums);
-    renderSeries();
-    renderProjectIntro();
     renderGallery();
   });
 
@@ -856,7 +917,7 @@ function bindEvents() {
     e.preventDefault();
     e.stopPropagation();
     dz.classList.remove("over");
-    const files = Array.from(e.dataTransfer.files || []).filter(isImageFile);
+    const files = Array.from(e.dataTransfer.files || []);
     if (files.length) processFiles(files);
   });
 
@@ -873,7 +934,7 @@ function bindEvents() {
     if (!state.ownerMode) return;
     e.preventDefault();
     dz.classList.remove("over");
-    const files = Array.from(e.dataTransfer.files || []).filter(isImageFile);
+    const files = Array.from(e.dataTransfer.files || []);
     if (files.length) processFiles(files);
   });
 
@@ -949,7 +1010,7 @@ function bindEvents() {
   });
 
   document.addEventListener("click", e => {
-    const navClose = e.target.closest("[data-nav-close]");
+    const navClose = e.target.closest("[data-nav-close], .nav-brand");
     if (navClose) {
       setMobileMenu(false);
     }
@@ -1056,7 +1117,9 @@ function bindEvents() {
           (series !== "all" && !!seriesFilter.closest("#navAlbumsDropdown"))
       });
       if (hrefTarget === "#collections") {
-        document.getElementById("collections")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+        const target = document.getElementById("collections");
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
       }
       return;
     }
@@ -1072,7 +1135,7 @@ function bindEvents() {
     if (e.key === "Tab" && trapOverlayFocus(e)) return;
     if (e.key === "Tab" && !document.getElementById("mobileMenu").hidden) {
       const toggle = document.getElementById("navToggle");
-      const last = document.querySelector("#mobileMenu a:last-child.btn");
+      const last = document.querySelector(".mobile-menu-panel > a:last-child");
       if (e.shiftKey && document.activeElement === toggle) {
         e.preventDefault();
         last.focus();
@@ -1083,7 +1146,8 @@ function bindEvents() {
       return;
     }
 
-    if ((e.altKey || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === "o") {
+    if (!document.body.classList.contains("overlay-open") &&
+        (e.altKey || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === "o") {
       openOwnerAccess();
       return;
     }
@@ -1123,9 +1187,11 @@ function bindEvents() {
       }
     }
 
-    if (document.getElementById("detailOverlay").classList.contains("open")) {
-      if (e.key === "ArrowLeft") navDetail(-1);
-      if (e.key === "ArrowRight") navDetail(1);
+    if (!hasBlockingOverlay() && !e.altKey && !e.ctrlKey && !e.metaKey &&
+        document.getElementById("detailOverlay").classList.contains("open") &&
+        (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
+      e.preventDefault();
+      navDetail(e.key === "ArrowLeft" ? -1 : 1);
     }
   });
 }
@@ -1154,9 +1220,30 @@ function setMobileMenu(open) {
   const toggle = document.getElementById("navToggle");
   menu.hidden = !open;
   toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
-  if (open) menu.scrollTop = 0;
+  if (open) {
+    menu.scrollTop = 0;
+    toggle.focus({ preventScroll: true });
+  }
   toggle.setAttribute("aria-expanded", String(open));
   document.body.classList.toggle("menu-open", open);
+  syncBackground();
+}
+
+// Keep hidden content out of the tab order and the accessibility tree
+// while a menu, modal, or confirmation is on top.
+function syncBackground() {
+  const active = OVERLAYS.map(id => document.getElementById(id))
+    .filter(overlay => overlay.classList.contains("open")).at(-1);
+  const menuOpen = !document.getElementById("mobileMenu").hidden;
+  for (const el of document.querySelectorAll("body > main, body > footer, .owner-bar, .skip-link")) {
+    el.inert = Boolean(active || menuOpen);
+  }
+  document.getElementById("mainNav").inert = Boolean(active);
+  document.querySelector(".nav-brand").inert = menuOpen;
+  for (const id of OVERLAYS) {
+    const el = document.getElementById(id);
+    el.inert = Boolean(active && active !== el);
+  }
 }
 
 function openOverlay(id, opener = document.activeElement) {
@@ -1164,12 +1251,14 @@ function openOverlay(id, opener = document.activeElement) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!el.classList.contains("open")) {
+    el.scrollTop = 0;
     if (id === "detailOverlay") setPhotoOnly(false);
     // A pointer click does not always focus the triggering button in WebKit.
     overlayReturnFocus.set(id, opener);
   }
   el.classList.add("open");
   document.body.classList.add("overlay-open");
+  syncBackground();
   requestAnimationFrame(() => {
     const target = getFocusableElements(el)[0];
     if (target) target.focus();
@@ -1178,10 +1267,16 @@ function openOverlay(id, opener = document.activeElement) {
 
 function closeOverlay(id) {
   const el = document.getElementById(id);
+  if (id === "detailOverlay") state.viewerScope = null;
+  if (id === "loginOverlay") {
+    document.getElementById("loginForm").reset();
+    setText("loginErr", "");
+  }
   if (!el) return;
   el.classList.remove("open");
   const anyOpen = OVERLAYS.some(name => document.getElementById(name).classList.contains("open"));
   if (!anyOpen) document.body.classList.remove("overlay-open");
+  syncBackground();
   const returnTarget = overlayReturnFocus.get(id);
   overlayReturnFocus.delete(id);
   if (returnTarget && returnTarget.isConnected) returnTarget.focus();
@@ -1294,6 +1389,10 @@ async function handleLogin(e) {
 function signOut({ preservePortfolioRoute = false } = {}) {
   state.ownerToken = "";
   removeSessionValue("ownerToken");
+  for (const photo of state.photos) delete photo.coordinates;
+  detailRenderKey = "";
+  document.getElementById("detailMeta").replaceChildren();
+  document.getElementById("detailActions").replaceChildren();
   syncOwnerUI();
   closeReview();
   if (preservePortfolioRoute) closeOverlay("detailOverlay");
@@ -1363,15 +1462,21 @@ async function ensureOwnerLibraries() {
   return ownerLibrariesPromise;
 }
 
-function isImageFile(file) {
-  const name = String(file.name || "");
-  if (RAW_EXTENSIONS.test(name)) return false;
-  return (file.type && file.type.startsWith("image/")) || /\.(heic|heif|png|jpg|jpeg|webp)$/i.test(name) || !name;
+// Verify the file itself before preparing an upload. Browser MIME hints and
+// extensions can be empty or inaccurate, especially on camera imports.
+async function imageFormat(blob) {
+  const bytes = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+  const header = String.fromCharCode(...bytes);
+  if (header.startsWith("\xff\xd8\xff")) return "jpeg";
+  if (header.startsWith("\x89PNG\r\n\x1a\n")) return "png";
+  if (header.startsWith("RIFF") && header.slice(8, 12) === "WEBP") return "webp";
+  if (header.slice(4, 8) === "ftyp" && /^(?:heic|heix|hevc|hevx|heim|heis|hevm|hevs|mif1|msf1)$/.test(header.slice(8, 12))) return "heif";
+  throw new Error("Choose a JPEG, PNG, WebP or HEIC photograph.");
 }
 
 async function processFiles(files) {
-  files = Array.from(files).filter(isImageFile);
   if (!state.ownerMode || !files.length) return;
+  const owner = state.ownerToken;
   if (state.uploading) {
     setStatus("Still processing the previous batch. Try again in a moment.");
     return;
@@ -1385,6 +1490,7 @@ async function processFiles(files) {
   const reviewUrls = [];
   const drafts = [];
   let skipped = 0;
+  let lastError = "";
 
   try {
     await ensureOwnerLibraries();
@@ -1396,8 +1502,10 @@ async function processFiles(files) {
 
       try {
         setStatus(`Reading metadata${label}...`);
+        if (RAW_EXTENSIONS.test(files[i].name)) throw new Error("Export the raw photograph as a JPEG first.");
+        const format = await imageFormat(files[i]);
         const meta = await extractMeta(files[i]);
-        const preparedFile = await prepareFile(files[i], label);
+        const { preparedFile, keptOriginalBytes } = await prepareFile(files[i], format, label);
         const previewUrl = URL.createObjectURL(preparedFile);
         reviewUrls.push(previewUrl);
         drafts.push({
@@ -1413,6 +1521,8 @@ async function processFiles(files) {
           dateTaken: meta.dateTaken,
           location: meta.location,
           coordinates: meta.coordinates,
+          // The private database field and the uploaded file are independent.
+          embeddedGps: Boolean(meta.coordinates && keptOriginalBytes),
           camera: meta.camera,
           lens: meta.lens,
           aperture: meta.aperture,
@@ -1426,15 +1536,16 @@ async function processFiles(files) {
       } catch (err) {
         console.error(err);
         skipped += 1;
-        setStatus(`Skipped${label}: ${err.message}`);
+        lastError = err.message;
+        setStatus(`Skipped${label}: ${lastError}`);
       }
 
       setProgress(5 + Math.round(((i + 1) / files.length) * 90));
     }
 
-    if (!drafts.length) {
+    if (!drafts.length || state.ownerToken !== owner) {
       reviewUrls.forEach(url => URL.revokeObjectURL(url));
-      setStatus("No photos were ready to review.");
+      setStatus(lastError || "No photos were ready to review.");
       return;
     }
 
@@ -1457,26 +1568,26 @@ async function processFiles(files) {
   }
 }
 
-async function prepareFile(file, label = "") {
-  let blob = await heicToBlob(file);
+async function prepareFile(file, format, label = "") {
+  let blob = format === "heif" ? await heicToBlob(file) : file;
   const isBig = blob.size > COMPRESS_THRESH * 1024 * 1024;
-  const isPng = blob.type === "image/png";
 
-  if (isBig || isPng) {
+  if (isBig || format === "png") {
     setStatus(`Compressing${label}...`);
     blob = await compressImage(blob);
   }
 
   const baseName = file.name.replace(/\.[^.]+$/, "");
-  return new File([blob], `${baseName || "photo"}.jpg`, { type: "image/jpeg" });
+  const output = await imageFormat(blob);
+  const ext = output === "jpeg" ? "jpg" : output;
+  if (output !== "jpeg" && output !== "webp") throw new Error("Could not prepare a JPEG. Try exporting the file first.");
+  return {
+    preparedFile: new File([blob], `${baseName || "photo"}.${ext}`, { type: "image/" + output }),
+    keptOriginalBytes: blob === file
+  };
 }
 
 async function heicToBlob(file) {
-  const isHeic = /\.(heic|heif)$/i.test(file.name)
-    || file.type === "image/heic"
-    || file.type === "image/heif";
-
-  if (!isHeic) return file;
   setStatus("Converting HEIC...");
 
   try {
@@ -1486,6 +1597,7 @@ async function heicToBlob(file) {
       height: bitmap.height
     });
     canvas.getContext("2d").drawImage(bitmap, 0, 0);
+    bitmap.close?.();
     const blob = await canvasToBlob(canvas, "image/jpeg", 0.92);
     if (blob && blob.size > 1000) return blob;
   } catch (_) {
@@ -1571,8 +1683,8 @@ async function extractMeta(file) {
     }
   }
 
-  const latStr = lat != null ? Number(lat).toFixed(5) : "";
-  const lonStr = lon != null ? Number(lon).toFixed(5) : "";
+  const latStr = lat != null && Number.isFinite(Number(lat)) ? Number(lat).toFixed(5) : "";
+  const lonStr = lon != null && Number.isFinite(Number(lon)) ? Number(lon).toFixed(5) : "";
   const rawDate = exif.DateTimeOriginal || exif.CreateDate || exif.DateTime || exif.DateTimeDigitized;
   const dateTaken = fmtDateInput(rawDate);
 
@@ -1584,11 +1696,8 @@ async function extractMeta(file) {
   const isoRaw = exif.ISO ?? exif.ISOSpeedRatings ?? exif.PhotographicSensitivity;
   const embeddedTitle = clean(exif.ObjectName || exif.Headline || exif.Title || "");
   const embeddedDesc = clean(exif.ImageDescription || exif.Description || exif["Caption-Abstract"] || exif.Caption || "");
-  let location = buildExifLocation(exif);
-  if (!location && lat != null && lon != null) {
-    setStatus("Looking up location...");
-    location = await reverseGeocode(lat, lon);
-  }
+  // Reading a file is local. Only the owner's explicit lookup sends a position.
+  const location = publicLocation(buildExifLocation(exif));
 
   return {
     id: genId(),
@@ -1611,14 +1720,69 @@ async function extractMeta(file) {
   };
 }
 
-// Turn GPS coordinates into a short place name ("Da Nang, Vietnam") so photos
-// without embedded IPTC location data still get a human-readable location.
-// Both services are keyless; failure just leaves the field blank for review.
-async function reverseGeocode(lat, lon) {
-  const withTimeout = (promise, ms) => Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("Geocode timed out")), ms))
-  ]);
+function parseCoordinates(value) {
+  const pair = str(value);
+  if (!COORD_ONLY.test(pair)) return null;
+  const [lat, lon] = pair.split(",").map(Number);
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return [lat, lon];
+}
+
+const placeLookups = new Map();
+
+function cancelPlaceLookups() {
+  placeLookups.forEach(controller => controller.abort());
+  placeLookups.clear();
+}
+
+async function lookUpPlace(button) {
+  const form = button.form;
+  if (!state.ownerMode || state.uploading || placeLookups.has(form)) return;
+  const status = form.querySelector("[data-place-status]");
+  const coords = parseCoordinates(form.elements.coordinates.value);
+  const location = form.elements.location;
+  if (!coords) return;
+  if (location.value.trim()) {
+    status.textContent = "Clear the current location before looking up a new one.";
+    return;
+  }
+  const controller = new AbortController();
+  placeLookups.set(form, controller);
+  button.setAttribute("aria-disabled", "true");
+  status.textContent = "Looking up the nearest city…";
+  try {
+    const [lat, lon] = coords.map(value => value.toFixed(2));
+    const place = await reverseGeocode(lat, lon, controller.signal);
+    if (!form.isConnected || controller.signal.aborted || location.value.trim()) return;
+    location.value = place;
+    status.textContent = place
+      ? `Suggested location is ${place}. Check it before saving.`
+      : "No city was found. You can enter the location yourself.";
+  } finally {
+    if (placeLookups.get(form) === controller) {
+      placeLookups.delete(form);
+      button.removeAttribute("aria-disabled");
+    }
+  }
+}
+
+// Stop when the owner closes the draft, changes the coordinates, or starts typing.
+async function reverseGeocode(lat, lon, signal) {
+  const read = async url => {
+    const request = new AbortController();
+    const abort = () => request.abort();
+    signal.addEventListener("abort", abort, { once: true });
+    const timer = setTimeout(abort, 6000);
+    try {
+      const response = await fetch(url, {
+        signal: request.signal, credentials: "omit", referrerPolicy: "no-referrer"
+      });
+      return response.ok ? await response.json() : null;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
+  };
   const tidyCountry = value => str(value)
     .replace(/\s*\(the\)$/i, "")
     .replace(/^Viet Nam$/i, "Vietnam")
@@ -1627,9 +1791,8 @@ async function reverseGeocode(lat, lon) {
   try {
     const url = "https://api.bigdatacloud.net/data/reverse-geocode-client"
       + `?latitude=${lat}&longitude=${lon}&localityLanguage=en`;
-    const res = await withTimeout(fetch(url), 6000);
-    if (res.ok) {
-      const data = await res.json();
+    const data = await read(url);
+    if (data) {
       const city = str(data.city) || str(data.locality);
       const region = data.countryCode === "US" ? str(data.principalSubdivision) : tidyCountry(data.countryName);
       const name = [city, region].filter(Boolean).join(", ");
@@ -1639,12 +1802,12 @@ async function reverseGeocode(lat, lon) {
     /* fall through to the next service */
   }
 
+  if (signal.aborted) return "";
   try {
     const url = "https://nominatim.openstreetmap.org/reverse"
       + `?format=jsonv2&lat=${lat}&lon=${lon}&zoom=12&accept-language=en`;
-    const res = await withTimeout(fetch(url), 6000);
-    if (res.ok) {
-      const data = await res.json();
+    const data = await read(url);
+    if (data) {
       const addr = data.address || {};
       const city = str(addr.city || addr.town || addr.village || addr.municipality || addr.county);
       const region = addr.country_code === "us" ? str(addr.state) : tidyCountry(addr.country);
@@ -1701,7 +1864,17 @@ function makeDraft(photo) {
   };
 }
 
+function syncReviewSave() {
+  const unconfirmed = document.querySelector("#reviewList [name=allowEmbeddedGps]:not(:checked)");
+  document.getElementById("reviewSaveBtn").disabled = Boolean(unconfirmed);
+  const warning = document.getElementById("reviewWarning");
+  warning.hidden = !unconfirmed;
+  warning.textContent = unconfirmed ? "Check the GPS warning on each marked file before publishing." : "";
+  return !unconfirmed;
+}
+
 function renderReview() {
+  cancelPlaceLookups();
   const editing = state.reviewMode === "edit";
   document.getElementById("reviewLabel").textContent = editing ? "Edit photograph" : "Review upload";
   document.getElementById("reviewTitle").textContent = editing ? "Adjust details before saving" : "Check details before publishing";
@@ -1710,32 +1883,46 @@ function renderReview() {
     ? "Save changes to update this photograph."
     : "Nothing is published until you save.";
 
-  document.getElementById("reviewList").innerHTML = state.reviewQueue.map(draft => {
+  document.getElementById("reviewList").innerHTML = state.reviewQueue.map((draft, index) => {
     return `
       <div class="review-item">
         <div class="review-preview"><img src="${escA(draft.previewUrl)}" alt="Preview of ${escA(draft.title || "photograph")}" /></div>
         <form class="review-form" data-draft-id="${escA(draft.draftId)}">
+          ${draft.embeddedGps ? `
+          <div class="gps-warning">
+            <strong>This file contains GPS coordinates.</strong>
+            <p id="gps-warning-${index}">The original image may reveal its exact location. Clearing the archive coordinates below leaves the file unchanged. Cancel and choose a copy without GPS data to keep the location private.</p>
+            <label class="featured-toggle">
+              <input type="checkbox" name="allowEmbeddedGps" required aria-describedby="gps-warning-${index}" />
+              <span>I agree to publish this file with its embedded GPS data.</span>
+            </label>
+          </div>` : ""}
           <div class="f-row">
-            <div class="field"><label>Title</label><input name="title" type="text" value="${escA(draft.title)}" placeholder="Untitled" /></div>
-            <div class="field"><label>Collection</label><input name="series" type="text" value="${escA(draft.series)}" placeholder="e.g. Quiet Coast" /></div>
+            <div class="field"><label for="review-${index}-title">Title</label><input id="review-${index}-title" name="title" type="text" value="${escA(draft.title)}" placeholder="Untitled" /></div>
+            <div class="field"><label for="review-${index}-series">Collection</label><input id="review-${index}-series" name="series" type="text" value="${escA(draft.series)}" placeholder="e.g. Quiet Coast" /></div>
           </div>
-          <div class="field"><label>Description</label><textarea name="description" placeholder="Optional caption">${esc(draft.description)}</textarea></div>
+          <div class="field"><label for="review-${index}-description">Description</label><textarea id="review-${index}-description" name="description" placeholder="Optional caption">${esc(draft.description)}</textarea></div>
           <div class="f-row">
-            <div class="field"><label>Date taken</label><input name="dateTaken" type="date" value="${escA(draft.dateTaken)}" /></div>
-            <div class="field"><label>Location</label><input name="location" type="text" value="${escA(draft.location)}" placeholder="City or region" /></div>
+            <div class="field"><label for="review-${index}-dateTaken">Date taken</label><input id="review-${index}-dateTaken" name="dateTaken" type="date" value="${escA(draft.dateTaken)}" /></div>
+            <div class="field"><label for="review-${index}-location">Location (public)</label><input id="review-${index}-location" name="location" type="text" value="${escA(draft.location)}" placeholder="City or region" /></div>
           </div>
           <div class="f-row">
-            <div class="field"><label>Camera</label><input name="camera" type="text" value="${escA(draft.camera)}" placeholder="Fujifilm X100VI" /></div>
-            <div class="field"><label>Lens</label><input name="lens" type="text" value="${escA(draft.lens)}" placeholder="Optional" /></div>
+            <div class="field"><label for="review-${index}-camera">Camera</label><input id="review-${index}-camera" name="camera" type="text" value="${escA(draft.camera)}" placeholder="Fujifilm X100VI" /></div>
+            <div class="field"><label for="review-${index}-lens">Lens</label><input id="review-${index}-lens" name="lens" type="text" value="${escA(draft.lens)}" placeholder="Optional" /></div>
           </div>
           <div class="f-row three">
-            <div class="field"><label>Aperture</label><input name="aperture" type="text" value="${escA(draft.aperture)}" placeholder="f/2.8" /></div>
-            <div class="field"><label>Shutter</label><input name="shutterSpeed" type="text" value="${escA(draft.shutterSpeed)}" placeholder="1/250 sec" /></div>
-            <div class="field"><label>ISO</label><input name="iso" type="text" value="${escA(draft.iso)}" placeholder="400" /></div>
+            <div class="field"><label for="review-${index}-aperture">Aperture</label><input id="review-${index}-aperture" name="aperture" type="text" value="${escA(draft.aperture)}" placeholder="f/2.8" /></div>
+            <div class="field"><label for="review-${index}-shutterSpeed">Shutter</label><input id="review-${index}-shutterSpeed" name="shutterSpeed" type="text" value="${escA(draft.shutterSpeed)}" placeholder="1/250 sec" /></div>
+            <div class="field"><label for="review-${index}-iso">ISO</label><input id="review-${index}-iso" name="iso" type="text" value="${escA(draft.iso)}" placeholder="400" /></div>
           </div>
           <div class="f-row">
-            <div class="field"><label>Focal length</label><input name="focalLength" type="text" value="${escA(draft.focalLength)}" placeholder="35mm" /></div>
-            <div class="field"><label>Coordinates (private)</label><input name="coordinates" type="text" value="${escA(draft.coordinates || "")}" placeholder="Optional - hidden from visitors" /></div>
+            <div class="field"><label for="review-${index}-focalLength">Focal length</label><input id="review-${index}-focalLength" name="focalLength" type="text" value="${escA(draft.focalLength)}" placeholder="35mm" /></div>
+            <div class="field"><label for="review-${index}-coordinates">Archive coordinates (owner only)</label><input id="review-${index}-coordinates" name="coordinates" type="text" value="${escA(draft.coordinates || "")}" placeholder="Latitude, longitude" /></div>
+          </div>
+          <div class="place-lookup" ${parseCoordinates(draft.coordinates) ? "" : "hidden"}>
+            <p class="field-note" id="lookup-note-${index}">Looking up a city sends coordinates rounded to 0.01° to BigDataCloud and, if needed, OpenStreetMap’s Nominatim. You can enter the location yourself instead.</p>
+            <button class="btn-ghost" type="button" data-lookup-place aria-describedby="lookup-note-${index}">Look up city</button>
+            <p class="field-note" role="status" data-place-status></p>
           </div>
           <label class="featured-toggle">
             <input type="checkbox" name="starred" ${draft.starred ? "checked" : ""} />
@@ -1744,12 +1931,24 @@ function renderReview() {
         </form>
       </div>`;
   }).join("");
+  syncReviewSave();
 }
 
 async function saveReview() {
   const forms = Array.from(document.getElementById("reviewList").querySelectorAll(".review-form"));
-  if (!forms.length || !state.ownerMode || state.uploading) return;
+  if (!forms.length || !state.ownerMode || state.uploading || !syncReviewSave()) return;
+  // Validate every draft before uploading the first file in a batch.
+  for (const form of forms) {
+    const location = form.elements.location;
+    if (COORD_ONLY.test(location.value.trim())) {
+      location.setCustomValidity("Use a place name here. Put GPS coordinates in the owner-only field.");
+      location.reportValidity();
+      return;
+    }
+  }
+  cancelPlaceLookups();
 
+  const owner = state.ownerToken;
   const creating = state.reviewMode === "create";
   const saveBtn = document.getElementById("reviewSaveBtn");
   let saved = 0;
@@ -1764,67 +1963,73 @@ async function saveReview() {
   setStatus(creating ? "Publishing..." : "Saving changes...");
 
   try {
-  for (let i = 0; i < forms.length; i += 1) {
-    const form = forms[i];
-    const draft = state.reviewQueue.find(item => item.draftId === form.dataset.draftId);
-    if (!draft) continue;
+    for (let i = 0; i < forms.length; i += 1) {
+      if (owner !== state.ownerToken) break;
+      const form = forms[i];
+      const draft = state.reviewQueue.find(item => item.draftId === form.dataset.draftId);
+      if (!draft) continue;
 
-    const label = forms.length > 1 ? ` (${i + 1}/${forms.length})` : "";
-    const fd = new FormData(form);
-    const dateTaken = str(fd.get("dateTaken"));
-    const photo = {
-      id: draft.id,
-      cloudinaryId: draft.cloudinaryId || null,
-      uploadedAt: draft.uploadedAt || new Date().toISOString(),
-      orderTimestamp: dateTaken ? parseDate(dateTaken).getTime() : draft.orderTimestamp || Date.now(),
-      title: str(fd.get("title")) || "Untitled",
-      series: str(fd.get("series")),
-      description: str(fd.get("description")),
-      dateTaken,
-      location: str(fd.get("location")),
-      coordinates: typeof draft.coordinates === "string" ? str(fd.get("coordinates")) : undefined,
-      camera: str(fd.get("camera")),
-      lens: str(fd.get("lens")),
-      aperture: str(fd.get("aperture")),
-      shutterSpeed: str(fd.get("shutterSpeed")),
-      iso: str(fd.get("iso")),
-      focalLength: str(fd.get("focalLength")),
-      starred: fd.get("starred") === "on"
-    };
+      const label = forms.length > 1 ? ` (${i + 1}/${forms.length})` : "";
+      const fd = new FormData(form);
+      const dateTaken = str(fd.get("dateTaken"));
+      const photo = {
+        id: draft.id,
+        cloudinaryId: draft.cloudinaryId || null,
+        uploadedAt: draft.uploadedAt || new Date().toISOString(),
+        orderTimestamp: dateTaken ? parseDate(dateTaken).getTime() : draft.orderTimestamp || Date.now(),
+        title: str(fd.get("title")) || "Untitled",
+        series: str(fd.get("series")),
+        description: str(fd.get("description")),
+        dateTaken,
+        location: str(fd.get("location")),
+        coordinates: typeof draft.coordinates === "string" ? str(fd.get("coordinates")) : undefined,
+        camera: str(fd.get("camera")),
+        lens: str(fd.get("lens")),
+        aperture: str(fd.get("aperture")),
+        shutterSpeed: str(fd.get("shutterSpeed")),
+        iso: str(fd.get("iso")),
+        focalLength: str(fd.get("focalLength")),
+        starred: fd.get("starred") === "on"
+      };
 
-    try {
-      if (creating && !photo.cloudinaryId) {
-        setStatus(`Uploading${label}...`);
-        photo.cloudinaryId = await uploadPreparedFile(draft.file, draft.id);
+      try {
+        if (creating && !photo.cloudinaryId) {
+          if (draft.embeddedGps && fd.get("allowEmbeddedGps") !== "on") {
+            throw new Error("Review the embedded GPS data before publishing.");
+          }
+          setStatus(`Uploading${label}...`);
+          photo.cloudinaryId = await uploadPreparedFile(draft.file, draft.id);
+        }
+
+        if (photo.series) {
+          await ensureAlbumExists(photo.series, photo.cloudinaryId || "");
+        }
+
+        await sbUpsert(photo);
+        saved += 1;
+
+        if (creating && draft.previewUrl.startsWith("blob:")) {
+          URL.revokeObjectURL(draft.previewUrl);
+        }
+      } catch (err) {
+        console.error(err);
+        skipped += 1;
+        failureMessages.push(err.message || "The operation failed.");
+        failedDrafts.push({ ...draft, ...photo, cloudinaryId: photo.cloudinaryId || draft.cloudinaryId || null });
+        if (creating && draft.previewUrl.startsWith("blob:")) failedUrls.push(draft.previewUrl);
+        setStatus(`${creating ? "Publish" : "Save"} failed${label}: ${err.message}`);
       }
 
-      if (photo.series) {
-        await ensureAlbumExists(photo.series, photo.cloudinaryId || "");
-      }
-
-      await sbUpsert(photo);
-      saved += 1;
-
-      if (creating && draft.previewUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(draft.previewUrl);
-      }
-    } catch (err) {
-      console.error(err);
-      skipped += 1;
-      failureMessages.push(err.message || "The operation failed.");
-      failedDrafts.push({ ...draft, ...photo, cloudinaryId: photo.cloudinaryId || draft.cloudinaryId || null });
-      if (creating && draft.previewUrl.startsWith("blob:")) failedUrls.push(draft.previewUrl);
-      setStatus(`${creating ? "Publish" : "Save"} failed${label}: ${err.message}`);
+      setProgress(5 + Math.round(((i + 1) / forms.length) * 93));
     }
-
-    setProgress(5 + Math.round(((i + 1) / forms.length) * 93));
-  }
   } finally {
     state.uploading = false;
     saveBtn.disabled = false;
     setProgress(100);
   }
 
+  // Never reopen an expired owner's private draft in a visitor session.
+  if (owner !== state.ownerToken) return;
   if (failedDrafts.length) {
     state.reviewQueue = failedDrafts;
     state.reviewUrls = failedUrls;
@@ -1852,10 +2057,12 @@ async function saveReview() {
 }
 
 function closeReview() {
+  cancelPlaceLookups();
   state.reviewUrls.forEach(url => URL.revokeObjectURL(url));
   state.reviewUrls = [];
   state.reviewQueue = [];
   state.reviewMode = "create";
+  document.getElementById("reviewList").replaceChildren();
   closeOverlay("reviewOverlay");
   syncDetailOverlayFromState();
 }
@@ -1887,7 +2094,7 @@ async function uploadPreparedFile(file, photoId) {
   if (!authRes.ok) throw new Error(`Upload auth failed (HTTP ${authRes.status})`);
   const sig = await authRes.json();
 
-  const ikName = `${photoId}.jpg`;
+  const ikName = `${photoId}.${file.type === "image/webp" ? "webp" : "jpg"}`;
   const form = new FormData();
   form.append("file", file);
   form.append("fileName", ikName);
@@ -1925,9 +2132,7 @@ async function uploadPreparedFile(file, photoId) {
   return data.filePath;
 }
 
-// Choose a frame once per visit. Step through that same edit without changing
-// the gallery filter, sorting, or browser history.
-// Keep thumbnail buttons mounted while stepping, including keyboard focus.
+// Leave thumbnail buttons mounted while stepping so keyboard focus survives.
 function renderFeatureStrip(pool, activeId) {
   const strip = document.getElementById("heroStrip");
   strip.hidden = pool.length < 2;
@@ -1938,7 +2143,7 @@ function renderFeatureStrip(pool, activeId) {
   const choices = pool.map(photo => ({
     id: photo.id,
     src: cloudinaryUrl(photo.cloudinaryId, "w_180,h_144,q_75,f_auto"),
-    label: "Show " + (photo.title || titleize(photo.cloudinaryId) || "photograph")
+    label: "Show " + (photo.title || "untitled photograph")
   }));
   const changed = choices.length !== strip.children.length || choices.some((photo, i) => {
     const button = strip.children[i];
@@ -1948,7 +2153,7 @@ function renderFeatureStrip(pool, activeId) {
   if (changed) {
     strip.innerHTML = choices.map((photo, index) => `
       <button type="button" data-feature="${escA(photo.id)}" aria-label="${escA(photo.label)}" title="${escA(photo.label)}">
-        <img src="${escA(photo.src)}" alt="" loading="${index < 4 ? "eager" : "lazy"}" decoding="async" />
+        <img src="${escA(photo.src)}" alt="" loading="${index < 4 ? "eager" : "lazy"}" />
       </button>`).join("");
   }
   for (const button of strip.children) {
@@ -1973,7 +2178,7 @@ function renderHero(step = 0, { retryImage = false } = {}) {
 
   const figure = document.getElementById("heroFigure");
   const img = document.getElementById("heroCoverImg");
-  const placeholder = document.getElementById("heroPlaceholder");
+  const hero = document.getElementById("top");
   const controls = document.getElementById("heroControls");
   const retry = document.getElementById("heroRetry");
   const enter = document.querySelector(".hero-enter");
@@ -1982,7 +2187,7 @@ function renderHero(step = 0, { retryImage = false } = {}) {
   function showPlaceholder(message, canRetry) {
     figure.classList.add("hidden");
     figure.classList.remove("is-loaded");
-    placeholder.hidden = false;
+    hero.classList.add("unavailable");
     setText("heroCaptionTitle", message);
     setText("heroCaptionLoc", "");
     setText("heroDate", "");
@@ -2009,11 +2214,13 @@ function renderHero(step = 0, { retryImage = false } = {}) {
   index = (Math.max(0, index) + step + pool.length) % pool.length;
   const cover = pool[index];
   state.heroPhotoId = cover.id;
-  const title = cover.title || titleize(cover.cloudinaryId) || "Untitled";
+  const title = cover.title || "Untitled";
   const place = publicLocation(cover.location);
   const locality = place && !place.toLowerCase().includes((cover.series || "").toLowerCase())
     ? [place, cover.series].filter(Boolean).join(", ") : place || cover.series;
-  setText("heroCount", [index + 1, pool.length].map(n => String(n).padStart(2, "0")).join(" / "));
+  const selection = starred.length ? "Featured" : "Slideshow";
+  hero.setAttribute("aria-label", starred.length ? "Featured photographs" : "Photographs");
+  setText("heroCount", pool.length > 1 ? `${selection} · ${index + 1} of ${pool.length}` : "");
   setText("heroCaptionTitle", title);
   setText("heroCaptionLoc", locality || "");
   setText("heroDate", fmtDisplay(cover.dateTaken));
@@ -2027,12 +2234,13 @@ function renderHero(step = 0, { retryImage = false } = {}) {
     enter.querySelector("span").textContent = "View collections";
   }
   retry.hidden = true;
-  placeholder.hidden = true;
+  hero.classList.remove("unavailable");
   figure.classList.remove("hidden", "is-loaded");
-  figure.setAttribute("aria-label", "Open featured photograph, " + title + ", " + (index + 1) + " of " + pool.length);
+  figure.setAttribute("aria-description", photoDescription(cover));
+  figure.setAttribute("aria-label", `Open ${title}, ${selection}, ${index + 1} of ${pool.length}`);
   img.onload = () => figure.classList.add("is-loaded");
   img.onerror = () => showPlaceholder("This photograph couldn’t load.", true);
-  img.alt = title;
+  img.alt = photoDescription(cover);
   img.src = viewerImageUrl(cover, matchMedia("(max-width: 700px)").matches ? "w_900,q_80,f_auto" : "w_1800,q_80,f_auto", retryImage);
   if (img.complete && img.naturalWidth) figure.classList.add("is-loaded");
   renderFeatureStrip(pool, cover.id);
@@ -2043,79 +2251,23 @@ function stepHero(step) {
   updateViewMeta();
 }
 
-function renderContactBackdrop() {
-  const bg = document.getElementById("contactBg");
-  const section = document.getElementById("contact");
-  if (!bg || !section) return;
-
-  const withImage = state.photos.filter(photo => photo.cloudinaryId);
-  bg.removeAttribute("src");
-  section.classList.remove("is-loaded");
-  if (!withImage.length) return;
-
-  const starred = withImage.filter(photo => photo.starred);
-  const pool = starred.length ? starred : withImage;
-
-  // Reuse the same backdrop for this page load.
-  let choice = state.contactPhotoId && pool.find(photo => photo.id === state.contactPhotoId);
-  if (!choice) {
-    // Prefer a different frame than the hero so the page doesn't repeat itself.
-    const others = pool.filter(photo => photo.id !== state.heroPhotoId);
-    const finalPool = others.length ? others : pool;
-    choice = finalPool[Math.floor(Math.random() * finalPool.length)];
-    state.contactPhotoId = choice.id;
-  }
-
-  const url = cloudinaryUrl(choice.cloudinaryId, "w_1800,q_70,f_auto");
-  bg.onload = () => {
-    if (state.contactPhotoId !== choice.id || !state.photos.includes(choice)) return;
-    section.classList.add("is-loaded");
-  };
-  bg.src = url;
-}
-
 function renderAboutPhoto() {
-  const fig = document.getElementById("aboutFigure");
-  const img = document.getElementById("aboutPhoto");
-  const cap = document.getElementById("aboutPhotoTitle");
-  if (!fig || !img) return;
-
-  const withImage = state.photos.filter(photo => photo.cloudinaryId);
-  if (!withImage.length) { fig.setAttribute("hidden", ""); return; }
-
-  const starred = withImage.filter(photo => photo.starred);
-  const pool = starred.length ? starred : withImage;
-
-  let choice = state.aboutPhotoId && pool.find(photo => photo.id === state.aboutPhotoId);
-  if (!choice) {
-    // Prefer a frame not already used by the hero or contact backdrop.
-    const used = new Set([state.heroPhotoId, state.contactPhotoId]);
-    const others = pool.filter(photo => !used.has(photo.id));
-    const finalPool = others.length ? others : pool;
-    choice = finalPool[Math.floor(Math.random() * finalPool.length)];
-    state.aboutPhotoId = choice.id;
-  }
-
-  img.src = cloudinaryUrl(choice.cloudinaryId, "w_900,q_80,f_auto");
-  img.alt = choice.title ? `Photograph: ${choice.title}` : "Photograph from the archive";
-  if (cap) cap.textContent = choice.title || titleize(choice.cloudinaryId) || "Untitled";
-  fig.removeAttribute("hidden");
+  const photo = state.photos.find(item => item.id === SITE.aboutPhotoId && item.cloudinaryId);
+  const figure = document.getElementById("aboutFigure");
+  figure.hidden = !photo;
+  if (!photo) return;
+  const link = document.getElementById("aboutPhotoLink");
+  const image = document.getElementById("aboutPhoto");
+  link.dataset.photoId = photo.id;
+  link.setAttribute("aria-label", "Open " + (photo.title || "photograph"));
+  link.setAttribute("aria-description", photoDescription(photo));
+  image.alt = photoDescription(photo);
+  image.src = cloudinaryUrl(photo.cloudinaryId, "w_900,q_auto,f_auto");
+  setText("aboutPhotoTitle", compact([photo.title, fmtDisplay(photo.dateTaken)]));
 }
 
-/* ---- Live "right now": place, weather, local time ---- */
 function initRightNow() {
-  const placeEl = document.getElementById("heroNowPlace");
-  if (placeEl && PLACE.label) placeEl.textContent = PLACE.label;
-
-  // Clicking the featured photo opens it full-size.
-  const figure = document.getElementById("heroFigure");
-  if (figure && !figure.dataset.bound) {
-    figure.dataset.bound = "1";
-    figure.addEventListener("click", () => {
-      if (state.heroPhotoId) openDetail(state.heroPhotoId, { opener: figure });
-    });
-  }
-
+  setText("heroNowPlace", PLACE.label);
   startHeroClock();
   loadHeroWeather();
 }
@@ -2142,7 +2294,6 @@ async function loadHeroWeather() {
   const wrap = document.getElementById("heroWeather");
   const text = document.getElementById("heroWeatherText");
   const icon = document.getElementById("heroWeatherIcon");
-  const sep  = document.getElementById("heroNowSep");
   if (!wrap || !text) return;
   try {
     const url = "https://api.open-meteo.com/v1/forecast"
@@ -2157,10 +2308,9 @@ async function loadHeroWeather() {
     if (!current || current.temperature_2m == null) throw new Error("no weather data");
     const temp = Math.round(current.temperature_2m);
     const info = weatherFromCode(current.weather_code);
-    text.textContent = `${temp}° ${info.label}`.trim();
+    text.textContent = `${temp}°${PLACE.unit === "celsius" ? "C" : "F"} ${info.label}`.trim();
     if (icon) icon.innerHTML = info.icon;
     wrap.removeAttribute("hidden");
-    if (sep) sep.removeAttribute("hidden");
   } catch (err) {
     // Weather is a nice-to-have; the clock still shows. Fail quietly.
     console.warn("Weather unavailable:", err.message || err);
@@ -2223,6 +2373,9 @@ async function refresh() {
   // A newer refresh owns the UI now. In particular, an old public request
   // must never replace a newer authenticated response with partial rows.
   if (generation !== refreshGeneration) return;
+  // A rejected owner session falls back to public rows. Discard a late
+  // successful owner read if the owner has since signed out.
+  if (ownerTokenAtStart !== state.ownerToken && !ownerReadError) return;
 
   if (ownerReadError && state.ownerToken === ownerTokenAtStart) {
     // Public rows deliberately omit private coordinates. Disable every owner
@@ -2269,14 +2422,12 @@ async function refresh() {
   }
 
   renderHero();
-  renderContactBackdrop();
   renderAboutPhoto();
   renderSeries();
   renderNavAlbums();
   renderFilters();
   renderProjectIntro();
   renderGallery();
-  initScrollReveal();
   syncDetailOverlayFromState();
   updateViewMeta();
   if (scrollToSharedView) {
@@ -2296,21 +2447,33 @@ function sortPhotos() {
   }
 }
 
-function filtered() {
+function searchTerm(value) {
+  return str(value).toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/g, "d");
+}
+
+function filtered({ activeAlbum, searchQ } = state) {
   let photos = state.photos;
-  if (state.activeAlbum === "starred") {
+  if (activeAlbum === "starred") {
     photos = photos.filter(photo => photo.starred);
-  } else if (state.activeAlbum !== "all") {
-    photos = photos.filter(photo => photo.series === state.activeAlbum);
+  } else if (activeAlbum !== "all") {
+    photos = photos.filter(photo => photo.series === activeAlbum);
   }
-
-  if (state.searchQ) {
-    const q = state.searchQ;
-    photos = photos.filter(photo => [photo.title, photo.series, publicLocation(photo.location), photo.description, photo.camera]
-      .some(value => (value || "").toLowerCase().includes(q)));
+  if (searchQ) {
+    photos = photos.filter(photo => [
+      photo.title, photo.series, publicLocation(photo.location), photo.description, photo.camera
+    ].some(value => searchTerm(value).includes(searchQ)));
   }
-
   return photos;
+}
+
+// Reuse a search only if it includes the photograph. The navigation sequence
+// then stays fixed as Next and Previous move through it.
+function viewerScope(id, activeAlbum = state.activeAlbum) {
+  const searchQ = activeAlbum === state.activeAlbum ? state.searchQ : "";
+  for (const scope of [{ activeAlbum, searchQ }, { activeAlbum, searchQ: "" }]) {
+    if (filtered(scope).some(photo => photo.id === id)) return scope;
+  }
+  return { activeAlbum: "all", searchQ: "" };
 }
 
 function buildAlbumGroups(photos, albums) {
@@ -2417,7 +2580,7 @@ function handleArchiveImageError(event) {
   const brick = img.closest(".photo-brick");
   if (brick) {
     brick.classList.add("unavailable");
-    brick.setAttribute("aria-label", "Open " + img.alt + " · Preview unavailable");
+    brick.setAttribute("aria-description", "Preview unavailable. " + img.alt);
   }
   const feature = img.closest("[data-feature]");
   if (feature) {
@@ -2436,34 +2599,29 @@ function renderSeries() {
   const unavailable = state.loadFailed && !state.photos.length;
   const combined = unavailable && !state.ownerMode;
   document.getElementById("collections").classList.toggle("unavailable", combined);
-  setText("galleryNumber", combined ? "01–02" : "02");
-  setText("galleryHeading", combined ? "Collections & archive" : "Archive");
   if (unavailable) {
-    wrap.className = "";
     wrap.replaceChildren();
     syncSeriesControls();
     return;
   }
   if (!groups.length) {
-    wrap.className = "stagger";
-    wrap.innerHTML = `<div class="empty-placeholder">Collections appear as the archive grows${state.ownerMode ? ', or create one above.' : '.'}</div>`;
+    wrap.innerHTML = `<div class="empty-placeholder">No collections yet.</div>`;
     syncSeriesControls();
     return;
   }
 
-  wrap.className = "";
   wrap.innerHTML = `<div class="series-grid">${groups.map(group => {
     const bgLayer = group.cover
       ? `<img class="series-tile-bg" src="${escA(cloudinaryUrl(group.cover, "w_700,q_auto,f_auto"))}" alt="" loading="lazy" decoding="async" />`
       : "";
     const editBtn = state.ownerMode
-      ? `<button type="button" class="btn-quiet album-edit-btn" data-album-edit="${escA(group.name)}">Edit</button>`
+      ? `<button type="button" class="btn-quiet album-edit-btn" aria-label="Edit ${escA(group.name)}" data-album-edit="${escA(group.name)}">Edit</button>`
       : "";
     const countText = group.count > 0
       ? `${group.count} photograph${group.count === 1 ? "" : "s"}`
       : "Collection in progress";
     return `
-      <div class="series-tile reveal ${group.cover ? "" : "no-cover"}">
+      <div class="series-tile${group.cover ? "" : " no-cover"}">
         <a class="series-link" href="${escA(String(buildPortfolioUrl({ collection: group.name })))}" data-series="${escA(group.name)}">
           <div class="series-image">${bgLayer}</div>
           <div class="series-tile-name">${esc(group.name)}</div>
@@ -2510,57 +2668,57 @@ function renderFilters() {
   selector.replaceChildren(...options);
   selector.value = state.activeAlbum;
 
-  const albumChips = [{ value: "all", label: "All" }, ...albums.map(name => ({ value: name, label: name }))]
+  const albumButtons = [{ value: "all", label: "All" }, ...albums.map(name => ({ value: name, label: name }))]
     .map(filter => {
       const active = !isStarred && state.activeAlbum === filter.value;
       return `<button type="button" class="chip ${active ? "active" : ""}" data-series="${escA(filter.value)}" aria-pressed="${active ? "true" : "false"}">${esc(filter.label)}</button>`;
     }).join("");
 
-  const starChip = starredCount > 0
-    ? `<button type="button" class="chip starred-chip ${isStarred ? "active" : ""}" data-starred-filter="1" aria-pressed="${isStarred ? "true" : "false"}">Featured (${starredCount})</button>`
+  const featuredButton = starredCount > 0
+    ? `<button type="button" class="chip starred-chip ${isStarred ? "active" : ""}" data-starred-filter="1" aria-pressed="${isStarred ? "true" : "false"}">Featured</button>`
     : "";
 
-  const pills = document.getElementById("filterPills");
-  const hadFocus = pills.contains(document.activeElement);
-  pills.innerHTML = albumChips + starChip;
-  if (hadFocus) pills.querySelector(".active")?.focus({ preventScroll: true });
+  for (const link of document.querySelectorAll("#navAlbumsDropdown [data-series], #mobileAlbumsList [data-series], .series-link")) {
+    if (link.dataset.series === state.activeAlbum && state.activeAlbum !== "all") link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  const buttons = document.getElementById("filterPills");
+  const hadFocus = buttons.contains(document.activeElement);
+  buttons.innerHTML = albumButtons + featuredButton;
+  if (hadFocus) buttons.querySelector(".active")?.focus({ preventScroll: true });
 }
 
 function renderProjectIntro() {
-  const wrap = document.getElementById("projectIntro");
+  const heading = document.getElementById("galleryHeading");
+  const actions = document.getElementById("collectionActions");
+  const summary = document.getElementById("collectionSummary");
   const featured = state.activeAlbum === "starred";
   const group = state.albumGroups.find(item => item.name === state.activeAlbum);
-  if (state.activeAlbum === "all" || (!group && !featured)) {
-    wrap.replaceChildren();
-    return;
-  }
+  const unavailable = state.loadFailed && !state.photos.length;
+  const name = featured ? "Featured" : group?.name;
   const next = group && state.albumGroups.length > 1
     ? state.albumGroups[(state.albumGroups.indexOf(group) + 1) % state.albumGroups.length] : null;
-  const name = featured ? "Featured photographs" : group.name;
-  const description = group?.description || "";
-  const dateSpan = group ? formatAlbumDateSpan(group) : "";
+
+  heading.textContent = unavailable ? "Collections and archive" : name || "Archive";
+  heading.classList.toggle("project-title", Boolean(name));
+  document.querySelector(".archive-back").hidden = !name;
+  setText("dateRange", group ? formatAlbumDateSpan(group) : "");
+  summary.textContent = group?.description || "";
+  summary.hidden = !summary.textContent;
   const ownerActions = state.ownerMode && group
     ? `<button type="button" class="btn-ghost" data-album-edit="${escA(name)}">Edit collection</button>` : "";
-  wrap.innerHTML = `
-    <div class="project-spotlight">
-      <div>
-        <h3 class="project-title">${esc(name)}</h3>
-        ${dateSpan ? `<p class="project-span">${esc(dateSpan)}</p>` : ""}
-        ${description ? `<p class="project-summary">${esc(description)}</p>` : ""}
-      </div>
-      <div class="project-actions">
-        <button type="button" class="btn-ghost" data-series="all">All photographs</button>
-        ${next ? `<button type="button" class="btn-quiet" data-series="${escA(next.name)}">Next collection →</button>` : ""}
-        ${ownerActions}
-        ${group ? shareActionsMarkup("collection", name, `${name} collection`) : `<a class="btn" href="mailto:${escA(SITE.email)}">Get in touch</a>`}
-      </div>
-    </div>`;
+  actions.innerHTML = [
+    ownerActions,
+    group ? shareActionsMarkup("collection", name, name + " collection") : "",
+    next ? `<a class="btn-quiet" href="${escA(String(buildPortfolioUrl({ collection: next.name })))}" data-series="${escA(next.name)}" aria-label="Next collection, ${escA(next.name)}">Next collection →</a>` : ""
+  ].join("");
 }
 
 function renderGallery() {
   const photos = filtered();
   const wrap = document.getElementById("galleryWrap");
   document.getElementById("galleryControls").hidden = !state.photos.length;
+  document.getElementById("clearSearch").hidden = !document.getElementById("searchInput").value;
   setText("resultCount", state.photos.length
     ? photos.length + (photos.length === 1 ? " photograph" : " photographs") : "");
 
@@ -2579,20 +2737,20 @@ function renderGallery() {
 
     const viewingCollection = !state.searchQ && state.activeAlbum !== "all" && state.activeAlbum !== "starred";
     const title = noPhotos
-      ? "Selected work is on the way."
+      ? "No photographs yet."
       : viewingCollection
         ? "This collection is still in progress."
         : "No photographs found.";
     const message = noPhotos
-      ? "This portfolio updates as new work is added to the archive."
+      ? ""
       : viewingCollection
-        ? "Try another collection, or return to all work."
-        : "Try a different filter or clear the search.";
+        ? "Choose another collection to see photographs."
+        : "Try a title, place or camera name.";
 
     wrap.innerHTML = `
       <div class="empty">
         <h3>${esc(title)}</h3>
-        <p>${esc(message)}</p>
+        ${message ? `<p>${esc(message)}</p>` : ""}
         <div class="empty-actions">${emptyActions(noPhotos)}</div>
       </div>`;
     return;
@@ -2600,23 +2758,24 @@ function renderGallery() {
 
   wrap.innerHTML = `<div class="photo-grid">${photos.map(photo => {
     const src = cloudinaryUrl(photo.cloudinaryId, "w_900,q_auto,f_auto");
-    const starBadge = photo.starred ? `<span class="photo-star-badge" aria-hidden="true">★</span>` : "";
-    const metaText = compact(uniq([photo.series, publicLocation(photo.location)]));
+    const title = photo.title || "Untitled";
+    const place = publicLocation(photo.location);
+    const meta = place && place.toLowerCase().includes((photo.series || "").toLowerCase())
+      ? place : compact(uniq([place, photo.series]));
     const date = fmtDisplay(photo.dateTaken);
-    const info = compact([photo.title || "Photograph", metaText, date]);
+    const label = compact([title, meta, date]);
+    const description = escA(photoDescription(photo));
+    const ratio = photo.previewRatio || PHOTO_NOTES[photo.id]?.[0] || 0.75;
     return `
-      <button type="button" class="photo-brick reveal-fast" data-photo-id="${escA(photo.id)}" aria-label="Open ${escA(info)}">
-        <img src="${escA(src)}" alt="${escA(photo.title || "Photograph")}" loading="lazy" decoding="async" fetchpriority="low" />
-        ${starBadge}
-        <div class="photo-brick-overlay">
-          <div class="photo-brick-title">${esc(photo.title || "Untitled")}</div>
-          <div class="photo-brick-meta">${esc(metaText)}</div>
-          <div class="photo-brick-date">${esc(date)}</div>
-        </div>
+      <button type="button" class="photo-brick" style="--ratio:${ratio}" data-photo-id="${escA(photo.id)}" aria-label="Open ${escA(label)}" aria-description="${description}">
+        <img src="${escA(src)}" alt="${description}" loading="lazy" decoding="async" fetchpriority="low" />
+        <span class="photo-caption">
+          <span class="photo-brick-title">${esc(title)}</span>
+          <span class="photo-brick-meta">${esc(meta)}</span>
+          <span class="photo-brick-date">${esc(date)}</span>
+        </span>
       </button>`;
   }).join("")}</div>`;
-
-  initScrollReveal();
 }
 
 function emptyActions(noPhotos) {
@@ -2654,14 +2813,7 @@ function resetGallery() {
 function openDetail(id, { historyMode = "push", opener } = {}) {
   const photo = state.photos.find(item => item.id === id);
   if (!photo) return;
-  if (!filtered().some(item => item.id === id)) {
-    state.activeAlbum = "all";
-    state.searchQ = "";
-    document.getElementById("searchInput").value = "";
-    renderFilters();
-    renderProjectIntro();
-    renderGallery();
-  }
+  state.viewerScope = viewerScope(id);
   state.activeId = id;
   commitPortfolioUrl(activePortfolioRoute(id), {
     mode: historyMode,
@@ -2685,19 +2837,28 @@ function setPhotoOnly(enabled) {
 }
 
 function renderDetail(photo, { retryImage = false } = {}) {
-  const photos = filtered();
+  const photos = filtered(state.viewerScope || state);
+  const focused = document.activeElement;
+  const replacesFocus = Boolean(focused?.closest("#detailShareActions, #detailActions, #detailError"));
   const index = photos.findIndex(item => item.id === photo.id);
   const image = document.getElementById("detailImg");
   detailRenderKey = buildDetailRenderKey(photo);
 
-  document.getElementById("detailCounter").textContent = index >= 0 && photos.length > 1 ? `${index + 1} of ${photos.length}` : "1 of 1";
+  const { activeAlbum, searchQ } = state.viewerScope || state;
+  const album = activeAlbum === "all" ? "Archive" : activeAlbum === "starred" ? "Featured" : activeAlbum;
+  const scope = searchQ ? "Search results" : album.length > 20 ? "Collection" : album;
+  const status = index >= 0 ? `${index + 1} of ${photos.length}` : "1 of 1";
+  setText("detailScope", scope);
+  setText("detailCounter", status);
   document.getElementById("detailTitle").textContent = photo.title || "Untitled";
   const descEl = document.getElementById("detailDesc");
   descEl.textContent = photo.description || "";
-  descEl.style.display = photo.description ? "" : "none";
+  descEl.hidden = !photo.description;
+  document.getElementById("detailCounter").dataset.compact = status.replace(" of ", "/");
+  setText("viewerStatus", compact([photo.title || "Untitled", searchQ ? "Search results in " + album : album, status]));
 
   const detailSrc = viewerImageUrl(photo, "w_2000,q_auto,f_auto", retryImage);
-  image.alt = photo.title ? `Photograph: ${photo.title}` : "Photograph";
+  image.alt = photoDescription(photo);
   const imageError = document.getElementById("detailError");
   imageError.hidden = true;
   image.style.opacity = "0";
@@ -2711,10 +2872,6 @@ function renderDetail(photo, { retryImage = false } = {}) {
     imageError.hidden = false;
   }
 
-  const tags = [
-    photo.starred && `<span class="tag featured-tag">Featured</span>`
-  ];
-  document.getElementById("detailTags").innerHTML = tags.filter(Boolean).join("");
   document.getElementById("detailShareActions").innerHTML = shareActionsMarkup(
     "photo",
     photo.id,
@@ -2722,10 +2879,10 @@ function renderDetail(photo, { retryImage = false } = {}) {
   );
 
   const publicMeta = [
-    ["Collection", photo.series || "-"],
-    ["Date", fmtDisplay(photo.dateTaken) || "-"],
-    ["Location", publicLocation(photo.location) || "-"],
-    ["Camera", photo.camera || "-"]
+    ["Location", publicLocation(photo.location)],
+    ["Collection", photo.series],
+    ["Date", fmtDisplay(photo.dateTaken)],
+    ["Camera", photo.camera]
   ];
 
   const ownerMeta = [
@@ -2738,9 +2895,9 @@ function renderDetail(photo, { retryImage = false } = {}) {
     ["Added", fmtDateTime(photo.uploadedAt) || "-"]
   ];
 
-  const meta = state.ownerMode ? [...publicMeta, ...ownerMeta] : publicMeta;
+  const meta = state.ownerMode ? [...publicMeta, ...ownerMeta] : publicMeta.filter(([, value]) => value);
   document.getElementById("detailMeta").innerHTML = meta.map(([key, value]) => `
-    <div class="meta-cell"><div class="meta-k">${esc(key)}</div><div class="meta-v">${esc(value)}</div></div>`).join("");
+    <div class="meta-cell"><dt>${esc(key)}</dt><dd>${esc(value || "—")}</dd></div>`).join("");
 
   syncNavigationPair(document.getElementById("prevBtn"), document.getElementById("nextBtn"),
     index <= 0, index < 0 || index >= photos.length - 1);
@@ -2748,25 +2905,28 @@ function renderDetail(photo, { retryImage = false } = {}) {
   if (state.ownerMode) {
     const starred = photo.starred;
     const coverAction = photo.series && photo.cloudinaryId
-      ? `<button class="btn-quiet" data-action="set-cover" data-photo-id="${escA(photo.id)}" style="font-size:0.78rem;min-height:36px;padding:7px 16px;">Set as collection cover</button>`
+      ? `<button class="btn-quiet" data-action="set-cover" data-photo-id="${escA(photo.id)}">Set as collection cover</button>`
       : "";
     document.getElementById("detailActions").innerHTML = `
-      <button class="star-toggle-btn ${starred ? "starred" : ""}" data-action="star" data-photo-id="${escA(photo.id)}" title="${starred ? "Unfeature" : "Mark as featured"}" aria-label="${starred ? "Unfeature photograph" : "Mark photograph as featured"}">
+      <button class="star-toggle-btn ${starred ? "starred" : ""}" data-action="star" data-photo-id="${escA(photo.id)}" aria-pressed="${starred}" title="${starred ? "Unfeature" : "Mark as featured"}" aria-label="${starred ? "Unfeature photograph" : "Mark photograph as featured"}">
         ${starred ? "★" : "☆"}
       </button>
-      <button class="btn-ghost" data-action="edit" data-photo-id="${escA(photo.id)}" style="font-size:0.78rem;min-height:36px;padding:7px 16px;">Edit</button>
+      <button class="btn-ghost" data-action="edit" data-photo-id="${escA(photo.id)}">Edit</button>
       ${coverAction}
-      <button class="btn-quiet" data-action="download" data-photo-id="${escA(photo.id)}" style="font-size:0.78rem;min-height:36px;padding:7px 16px;">Download</button>
-      <button class="btn-danger" data-action="delete" data-photo-id="${escA(photo.id)}" style="font-size:0.78rem;min-height:36px;padding:7px 16px;border-radius:999px;border:1px solid rgba(224,112,112,0.35);color:var(--danger);cursor:pointer;background:transparent;">Delete</button>
-      <button class="btn-quiet" data-action="close" style="font-size:0.78rem;min-height:36px;padding:7px 16px;margin-left:auto;">Close</button>`;
+      <button class="btn-quiet" data-action="download" data-photo-id="${escA(photo.id)}">Download</button>
+      <button class="btn-danger" data-action="delete" data-photo-id="${escA(photo.id)}">Delete</button>
+      <button class="btn-quiet" data-action="close">Close</button>`;
   } else {
     document.getElementById("detailActions").innerHTML = `
       <a class="btn" href="${escA(buildInquiryLink(photo))}">Inquire about this photograph</a>`;
   }
+  // Arrow navigation can replace a focused share or inquiry control.
+  // Keep keyboard focus inside the dialog on a persistent, visible button.
+  if (replacesFocus) document.querySelector(".detail-close").focus({ preventScroll: true });
 }
 
 function navDetail(direction) {
-  const photos = filtered();
+  const photos = filtered(state.viewerScope || state);
   const index = photos.findIndex(photo => photo.id === state.activeId);
   if (index === -1) return;
   const next = photos[index + direction];
@@ -2778,6 +2938,7 @@ function navDetail(direction) {
   });
   renderDetail(next);
   document.getElementById("detailOverlay").scrollTop = 0;
+  document.getElementById("detailInfo").scrollTop = 0;
   updateViewMeta();
 }
 
@@ -2794,8 +2955,9 @@ async function toggleStar(id) {
 
   try {
     await sbToggleStar(id, photo.starred);
-    if (state.activeAlbum === "starred" && !photo.starred) {
+    if (state.viewerScope?.activeAlbum === "starred" && !photo.starred) {
       state.activeAlbum = "all";
+      state.viewerScope = viewerScope(id);
       commitPortfolioUrl(activePortfolioRoute(photo.id), {
         mode: "replace",
         photoEntry: Boolean(history.state?.portfolioPhotoEntry)
@@ -2845,7 +3007,7 @@ function downloadPhoto(id) {
   const url = `${IMAGEKIT_BASE_URL}${path}?ik-attachment=true`;
   const link = Object.assign(document.createElement("a"), {
     href: url,
-    download: (photo.title || "photo") + ".jpg",
+    download: (photo.title || "photo") + (path.match(/\.(?:webp|jpe?g|png)$/i)?.[0] || ".jpg"),
     target: "_blank"
   });
   link.click();
@@ -2890,7 +3052,7 @@ function openAlbumEditor(name) {
   const album = state.albums.find(item => item.name === name);
 
   document.getElementById("albumModalLabel").textContent = isNew ? "Create collection" : "Edit collection";
-  document.getElementById("albumModalTitle").textContent = isNew ? "New Collection" : name;
+  document.getElementById("albumModalTitle").textContent = isNew ? "New collection" : name;
   document.getElementById("albumNameField").value = name || "";
   document.getElementById("albumNameField").readOnly = !isNew;
   document.getElementById("albumNameNote").textContent = isNew ? "" : "Collection name cannot be changed here.";
@@ -2993,7 +3155,6 @@ async function ensureAlbumExists(name, fallbackCover = "") {
   };
   await sbAlbumUpsert(album);
 }
-
 
 
 function photoTimestamp(photo) {
@@ -3126,15 +3287,6 @@ function titleize(name) {
   return source ? source.replace(/\b\w/g, match => match.toUpperCase()) : "Untitled";
 }
 
-function isPlaceholderInstagram(url) {
-  try {
-    const parsed = new URL(url);
-    return parsed.hostname.replace(/^www\./, "") === "instagram.com" && (!parsed.pathname || parsed.pathname === "/");
-  } catch (_) {
-    return true;
-  }
-}
-
 function viewerImageUrl(photo, transforms, retryImage) {
   const src = cloudinaryUrl(photo.cloudinaryId, transforms);
   if (!retryImage || !src) return src;
@@ -3208,8 +3360,7 @@ function fromRow(row) {
   };
 }
 
-// Everything except `coordinates`, which is owner-only. Must stay in sync
-// with the column grant in the database: anon can only SELECT these.
+// Public fields mirror the database column grant and exclude private coordinates and tags.
 const SB_PUBLIC_COLS = "id,cloudinary_id,title,description,series,date_taken,location,camera,lens,aperture,shutter_speed,iso,focal_length,uploaded_at,order_timestamp,starred";
 const SB_ALBUMS_PUBLIC_COLS = "name,description,cover_cloudinary_id,sort_order,created_at";
 
