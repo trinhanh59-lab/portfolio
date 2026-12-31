@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#f6f3eb" />
+  <meta name="theme-color" content="#faf9f5" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Anh Trinh | Photography</title>
@@ -14,21 +14,24 @@
   <meta property="og:description" id="ogDescription" content="Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area." />
   <meta property="og:url" id="ogUrl" content="https://anhphotography.netlify.app/" />
   <meta property="og:image" id="ogImage" content="https://anhphotography.netlify.app/social-preview.png" />
+  <meta property="og:image:alt" id="ogImageAlt" content="Street and travel photography by Anh Trinh" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" id="twitterTitle" content="Anh Trinh | Photography" />
   <meta name="twitter:description" id="twitterDescription" content="Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area." />
   <meta name="twitter:image" id="twitterImage" content="https://anhphotography.netlify.app/social-preview.png" />
-  <link rel="icon" href="social-preview.png" type="image/png" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant:ital,wght@0,300;0,400;1,300;1,400&family=DM+Sans:wght@300;400;500&family=DM+Mono:wght@300;400&display=swap" rel="stylesheet" />
+  <meta name="twitter:image:alt" id="twitterImageAlt" content="Street and travel photography by Anh Trinh" />
+  <link rel="icon" href="viewfinder.svg" type="image/svg+xml" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/cormorant-latin-400-normal.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="fonts/dm-sans-latin-400-normal.woff2" />
+  <link rel="stylesheet" href="fonts/type.css" />
+  <link rel="preconnect" href="https://ik.imagekit.io" />
+  <link rel="preconnect" href="https://beanpxolozlggbwdoqjl.supabase.co" crossorigin />
   <link rel="stylesheet" href="styles.css" />
   <noscript>
     <style>
-      .hero { grid-template-columns: 1fr; }
-      .hero-right, .nav-toggle, #seriesWrap, #galleryWrap { display: none; }
+      .hero, .nav-toggle, #collections, #gallery, .hero-now { display: none; }
       .nav { position: static; }
-      .hero { padding-top: 24px; }
+      .nav-dropdown, .nav-links a[href="#gallery"] { display: none; }
     </style>
   </noscript>
 </head>
@@ -39,7 +42,10 @@
   </noscript>
 
   <nav class="nav" id="mainNav" aria-label="Primary navigation">
-    <a class="nav-brand" href="#top" id="navBrand">Anh Trinh</a>
+    <a class="nav-brand" href="#top">
+      <span id="navBrand">Anh Trinh</span>
+      <span class="nav-discipline">Photography</span>
+    </a>
     <button class="nav-toggle" id="navToggle" type="button" aria-expanded="false" aria-controls="mobileMenu" aria-label="Open navigation menu">
       <span></span>
       <span></span>
@@ -55,135 +61,76 @@
           <a href="#collections" class="nav-dropdown-item" data-series="all">View all collections</a>
         </div>
       </div>
-      <a href="#gallery">Work</a>
+      <a href="#gallery">Archive</a>
       <a href="#about">About</a>
       <a href="#contact">Contact</a>
     </div>
   </nav>
 
-  <div class="mobile-menu" id="mobileMenu" hidden>
+  <nav class="mobile-menu" id="mobileMenu" aria-label="Mobile navigation" hidden>
     <div class="mobile-menu-panel">
       <a href="#collections" data-nav-close>Collections</a>
       <div class="mobile-albums-list" id="mobileAlbumsList"></div>
-      <a href="#gallery" data-nav-close>Work</a>
+      <a href="#gallery" data-nav-close>Archive</a>
       <a href="#about" data-nav-close>About</a>
-      <a href="#contact" data-nav-close>Contact</a>
-      <a class="btn" href="#contact" data-nav-close>Get in touch</a>
+      <a class="btn" href="#contact" data-nav-close>Contact</a>
     </div>
-  </div>
+  </nav>
 
   <main id="mainContent" tabindex="-1">
-    <section class="hero" id="top">
-      <div class="hero-left">
-        <div class="hero-now" id="heroNow" role="group" aria-label="Houston local time and weather">
-          <span class="hero-now-place" id="heroNowPlace">Houston, Texas</span>
-          <span class="hero-now-live">
-            <span class="hero-now-wx" id="heroWeather" hidden>
-              <span class="hero-now-wx-icon" id="heroWeatherIcon" aria-hidden="true"></span>
-              <span id="heroWeatherText"></span>
-            </span>
-            <span class="hero-now-sep" id="heroNowSep" aria-hidden="true" hidden>·</span>
-            <span class="hero-now-time" id="heroClock"></span>
-          </span>
-        </div>
-
-        <div class="hero-left-body">
-          <p class="hero-eyebrow" id="heroEyebrow">Street &amp; travel photographs</p>
-          <h1 class="hero-title" id="heroTitle">Vietnam, Japan,<br>New York, <em>and home.</em></h1>
-          <p class="hero-copy"><span id="heroText">A small, growing archive of photographs grouped by place instead of date.</span> <span id="collectionHint">Start with the collections.</span></p>
-          <p class="hero-signoff" aria-hidden="true">— A.T.</p>
-        </div>
-        <div class="hero-left-foot">
-          <div class="hero-actions">
-            <a class="hero-enter" href="#collections">
-              <span>View collections</span>
-              <svg width="16" height="19" viewBox="0 0 16 19" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M8 1v16m-6-6 6 6 6-6"/></svg>
-            </a>
-            <button class="btn-ghost hidden" id="heroUploadBtn" type="button">Upload</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="hero-right" role="group" aria-label="Featured photographs">
+    <h1 class="sr-only">Anh Trinh · Street and travel photography</h1>
+    <section class="hero" id="top" aria-label="Featured photographs" aria-roledescription="carousel">
         <div class="hero-frame">
           <button class="hero-figure hidden" id="heroFigure" type="button" aria-label="View the featured photograph">
             <img class="hero-photo" id="heroCoverImg" alt="" fetchpriority="high" />
             <svg class="hero-expand" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/></svg>
           </button>
           <div class="hero-placeholder" id="heroPlaceholder">
-            <!-- A camera sketch keeps an unavailable archive distinct from a photograph. -->
-            <svg class="camera-sketch" viewBox="0 0 500 330" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-              <defs>
-                <pattern id="grain" width="5" height="5" patternUnits="userSpaceOnUse" stroke-width=".85">
-                  <path d="M0 1l1 -1M0 5l5 -5M4 5l1 -1"/>
-                </pattern>
-                <pattern id="milling" width="3" height="3" patternUnits="userSpaceOnUse">
-                  <path d="M1 0v3" stroke-width=".75"/>
-                </pattern>
-                <path id="lensType" d="M209 194a70 70 0 1 1 140 0a70 70 0 1 1 -140 0"/>
-              </defs>
-              <g stroke-width="2.2">
-                <path d="M72 95h-8q-9 0-9 10v9q0 9 9 9h8m355-28h9q9 0 9 10v9q0 9-9 9h-9"/>
-                <path d="M76 69V53q0-3 4-3h41q4 0 4 3v16m26 0V50h24v19m15 0V46q0-3 4-3h45q4 0 4 3v23m17 0V55h56v14"/>
-                <path d="M77 55h47v10H77zm114-6h51v13h-51z" fill="url(#milling)"/>
-                <path d="M146 56h33v7h-33zM268 54v-5h40v5"/>
-                <rect x="71" y="69" width="358" height="205" rx="15" fill="var(--paper)"/>
-                <path d="M71 255h358v7H71zm0-126h358v126H71z" fill="url(#grain)"/>
-                <path d="M71 77h358m-358 48h358M82 129v126M417 129v126" stroke-width="1"/>
-                <path d="M82 146h45q16 0 16 16v76q0 13-14 13H82z" fill="url(#grain)"/>
-                <path d="M92 151h31q13 0 13 13v68q0 13-13 13H92" stroke-width="1"/>
-                <rect x="352" y="82" width="65" height="39" rx="6" fill="currentColor"/>
-                <rect x="359" y="86" width="51" height="31" rx="4" stroke="var(--paper)"/>
-                <path d="M369 111l18-20m-11 21l8-9" stroke="var(--paper)" stroke-width="1"/>
-                <rect x="242" y="84" width="75" height="20" rx="4"/>
-                <path d="M248 89h63v10h-63z" fill="url(#milling)" stroke-width="1"/>
-                <circle cx="334" cy="94" r="6" fill="currentColor"/>
-                <circle cx="193" cy="106" r="11"/>
-                <path d="M180 105l-12-10q-6-5-1-11q4-5 10 0l17 17q5 6-3 9z" fill="currentColor"/>
-                <text x="91" y="108" font-size="13" letter-spacing="1.2" font-family="monospace" stroke="none" fill="currentColor">X100VI</text>
-                <circle cx="389" cy="219" r="10" fill="var(--paper)"/>
-                <circle cx="389" cy="219" r="6" fill="currentColor"/>
-                <circle cx="279" cy="194" r="96" fill="var(--paper)"/>
-                <circle cx="279" cy="194" r="90" stroke-width="7" stroke-dasharray=".35 3.4" stroke-linecap="butt"/>
-                <circle cx="279" cy="194" r="86"/>
-                <circle cx="279" cy="194" r="80" stroke-width="1"/>
-                <text font-family="monospace" letter-spacing="2.4" font-size="9" fill="currentColor" stroke="none"><textPath href="#lensType" startOffset="25%" text-anchor="middle">FUJINON ASPHERICAL LENS</textPath><textPath href="#lensType" startOffset="75%" text-anchor="middle">23 mm · 1:2</textPath></text>
-                <circle cx="279" cy="194" r="63"/>
-                <circle cx="279" cy="194" r="59" stroke-width="1"/>
-                <circle cx="279" cy="194" r="53" fill="url(#grain)"/>
-                <circle cx="279" cy="194" r="45" fill="var(--paper)"/>
-                <circle cx="279" cy="194" r="39" fill="currentColor"/>
-                <path d="M249 193a31 31 0 0 1 32-29m24 44a30 30 0 0 1-20 15" stroke="var(--paper)" stroke-width="1.4"/>
-                <circle cx="266" cy="181" r="7" fill="var(--paper)"/>
-                <circle cx="277" cy="191" r="3" fill="var(--paper)"/>
-              </g>
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">
+              <circle cx="24" cy="24" r="14"/><circle cx="24" cy="24" r="3"/>
+              <path d="M24 4v9m0 22v9M4 24h9m22 0h9"/>
             </svg>
           </div>
         </div>
-        <div class="hero-caption">
-          <div class="hero-caption-copy" id="heroCaption" aria-live="polite" aria-atomic="true">
-            <span class="hero-caption-title" id="heroCaptionTitle">Loading photographs…</span>
-            <span class="hero-caption-loc" id="heroCaptionLoc"></span>
-          </div>
-          <button class="btn-ghost" id="heroRetry" type="button" data-retry-load hidden>Try again</button>
-          <div class="frame-controls" id="heroControls" hidden>
+        <div class="hero-panel">
+          <div class="hero-heading">
+            <p class="hero-eyebrow" id="heroEyebrow">Street &amp; travel photographs</p>
             <span class="frame-count" id="heroCount" aria-hidden="true"></span>
-            <button type="button" class="frame-step" id="heroPrev" aria-label="Previous featured photograph">
-              <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 10H2m7-7-7 7 7 7"/></svg>
-            </button>
-            <button type="button" class="frame-step" id="heroNext" aria-label="Next featured photograph">
-              <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 10h18m-7-7 7 7-7 7"/></svg>
-            </button>
+          </div>
+          <div class="hero-caption">
+            <div id="heroCaption" aria-live="polite" aria-atomic="true">
+              <h2 class="hero-title" id="heroCaptionTitle">Loading photographs…</h2>
+              <p class="hero-location" id="heroCaptionLoc"></p>
+              <p class="hero-date" id="heroDate"></p>
+            </div>
+            <div class="hero-actions">
+              <a class="hero-enter" href="#collections">
+                <span>View collections</span>
+                <svg width="19" height="16" viewBox="0 0 19 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M0 8h18m-7-7 7 7-7 7"/></svg>
+              </a>
+              <button class="btn-ghost" id="heroRetry" type="button" data-retry-load hidden>Try again</button>
+              <button class="btn-ghost hidden" id="heroUploadBtn" type="button">Upload</button>
+            </div>
+          </div>
+          <div class="hero-navigation">
+            <div id="heroStrip" class="hero-strip" role="group" aria-label="Choose a featured photograph" hidden></div>
+            <div class="frame-controls" id="heroControls" hidden>
+              <button type="button" class="frame-step" id="heroPrev" aria-label="Previous featured photograph">
+                <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M20 10H2m7-7-7 7 7 7"/></svg>
+              </button>
+              <button type="button" class="frame-step" id="heroNext" aria-label="Next featured photograph">
+                <svg width="21" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M2 10h18m-7-7 7 7-7 7"/></svg>
+              </button>
+            </div>
           </div>
         </div>
-      </div>
     </section>
 
     <section class="section" id="collections">
       <div class="section-rule reveal">
         <span class="rule-num">01</span>
-        <div class="rule-line"></div>
         <h2 class="rule-label">Collections</h2>
+        <div class="rule-line"></div>
         <div class="frame-controls" id="seriesControls" hidden>
           <button type="button" class="frame-step" id="seriesPrev" aria-label="Scroll to previous collection" aria-controls="seriesWrap">←</button>
           <button type="button" class="frame-step" id="seriesNext" aria-label="Scroll to next collection" aria-controls="seriesWrap">→</button>
@@ -202,8 +149,8 @@
     <section class="section" id="gallery" tabindex="-1" aria-labelledby="galleryHeading">
       <div class="section-rule reveal">
         <span class="rule-num" id="galleryNumber">02</span>
+        <h2 class="rule-label" id="galleryHeading">Archive</h2>
         <div class="rule-line"></div>
-        <h2 class="rule-label" id="galleryHeading">Selected work</h2>
         <span id="resultCount" class="frame-count" role="status" aria-atomic="true"></span>
       </div>
 
@@ -216,22 +163,31 @@
       <div id="projectIntro"></div>
 
       <div class="gallery-controls-row" id="galleryControls" hidden>
-        <div class="filter-pills" id="filterPills"></div>
+        <div class="filter-pills" id="filterPills" role="group" aria-label="Filter by collection"></div>
         <div class="gallery-controls-right">
-          <label class="sr-only" for="searchInput">Search photographs</label>
-          <div class="search-wrap">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            <input class="search-input" id="searchInput" type="search" placeholder="Search work" autocomplete="off" />
-          </div>
+          <select class="sort-sel" id="collectionSelect" aria-label="Filter by collection"></select>
           <select class="sort-sel" id="sortSel" aria-label="Sort photographs">
             <option value="newest">Newest</option>
             <option value="oldest">Oldest</option>
             <option value="title">A-Z</option>
           </select>
+          <label class="sr-only" for="searchInput">Search photographs</label>
+          <div class="search-wrap">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L13.5 13.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <input class="search-input" id="searchInput" type="search" placeholder="Search photos" autocomplete="off" />
+          </div>
+          <div id="viewControls" role="group" aria-label="Archive layout">
+            <button type="button" data-layout="grid" aria-label="Grid view" title="Grid view" aria-pressed="true" aria-controls="galleryWrap">
+              <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M1 1h6v6H1zm8 0h6v6H9zm-8 8h6v6H1zm8 0h6v6H9z"/></svg>
+            </button>
+            <button type="button" data-layout="list" aria-label="List view" title="List view" aria-pressed="false" aria-controls="galleryWrap">
+              <svg width="17" height="17" viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 3h3m2 0h9M1 8h3m2 0h9M1 13h3m2 0h9"/></svg>
+            </button>
+          </div>
         </div>
       </div>
 
-      <div id="galleryWrap">
+      <div id="galleryWrap" data-layout="grid">
         <div class="empty">
           <h3>Loading selected work...</h3>
           <p>The archive should appear in a moment.</p>
@@ -243,8 +199,8 @@
     <section class="section section-about" id="about">
       <div class="section-rule reveal">
         <span class="rule-num">03</span>
-        <div class="rule-line"></div>
         <span class="rule-label">About</span>
+        <div class="rule-line"></div>
       </div>
 
       <div class="about-grid">
@@ -256,6 +212,17 @@
           </figure>
         </div>
         <div class="reveal" style="transition-delay:0.1s;">
+          <div class="hero-now" id="heroNow" role="group" aria-label="Houston local time and weather">
+            <span class="hero-now-place" id="heroNowPlace">Houston, Texas</span>
+            <span class="hero-now-live">
+              <span class="hero-now-wx" id="heroWeather" hidden>
+                <span class="hero-now-wx-icon" id="heroWeatherIcon" aria-hidden="true"></span>
+                <span id="heroWeatherText"></span>
+              </span>
+              <span class="hero-now-sep" id="heroNowSep" aria-hidden="true" hidden>·</span>
+              <span class="hero-now-time" id="heroClock"></span>
+            </span>
+          </div>
           <p class="about-tagline" id="aboutTagline">Mostly cities, mostly on foot.</p>
           <p class="about-body" id="aboutText">
             I'm Anh. I photograph the places I pass through. Lately that means Vietnam, Japan, New York, the Bay Area, and Houston, where I live. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don't. The keepers end up here, grouped by place.
@@ -268,13 +235,13 @@
     </section>
 
     <section class="section section-contact" id="contact">
-      <div class="contact-bg" id="contactBg" aria-hidden="true"></div>
+      <img class="contact-bg" id="contactBg" alt="" loading="lazy" decoding="async" fetchpriority="low" />
       <div class="contact-veil" aria-hidden="true"></div>
       <div class="contact-inner">
         <div class="section-rule reveal">
           <span class="rule-num">04</span>
-          <div class="rule-line"></div>
           <span class="rule-label">Contact</span>
+          <div class="rule-line"></div>
         </div>
         <h2 class="contact-display reveal" id="contactDisplay">If one of these<br>belongs on your wall, <em>say so.</em></h2>
         <p class="contact-sub reveal" id="contactSub" style="transition-delay:0.08s;">Prints and licensing start with an email. So does telling me which one stayed with you.</p>
@@ -297,7 +264,7 @@
         </span>
         <div class="footer-credit">
           <p id="footerSecretTrigger">© Anh Trinh · Houston, Texas · 2026</p>
-          <p class="footer-sign">Updated as the archive grows.</p>
+          <p class="footer-sign"><a href="#top">Back to top ↑</a></p>
         </div>
       </div>
 
@@ -308,7 +275,7 @@
         </div>
         <div class="colophon-row">
           <dt>Set in</dt>
-          <dd>Cormorant, DM Sans &amp; Caveat.</dd>
+          <dd>Cormorant, DM Sans, DM Mono &amp; Caveat.</dd>
         </div>
       </dl>
 
@@ -390,22 +357,40 @@
 
   <div class="modal-overlay" id="detailOverlay">
     <div class="modal detail-modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="detail-bar">
+        <button class="detail-close" data-close="detailOverlay" type="button" aria-label="Close photograph details">
+          <svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3l14 14M17 3L3 17"/></svg>
+          <span>Close</span>
+        </button>
+        <button id="detailExpand" type="button" aria-expanded="true" aria-controls="detailInfo" aria-label="Hide details" title="Hide details">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path class="expand-icon" d="M4 10V4h6M14 4h6v6M20 14v6h-6M10 20H4v-6"/>
+            <path class="restore-icon" d="M10 4v6H4M20 10h-6V4M14 20v-6h6M4 14h6v6"/>
+          </svg>
+          <span>Hide details</span>
+        </button>
+        <p class="detail-counter" id="detailCounter">Photograph</p>
+        <button class="detail-nav-btn" id="prevBtn" type="button" aria-label="Previous photograph">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M22 12H2m8-8-8 8 8 8"/></svg>
+        </button>
+        <button class="detail-nav-btn" id="nextBtn" type="button" aria-label="Next photograph">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 12h20m-8-8 8 8-8 8"/></svg>
+        </button>
+      </div>
       <div class="detail-layout">
         <div class="detail-img-wrap" id="detailImgWrap">
-          <button class="close-btn detail-close" data-close="detailOverlay" type="button" aria-label="Close photograph details">×</button>
-          <button class="detail-nav-btn prev" id="prevBtn" type="button" aria-label="Previous photograph">‹</button>
-          <button class="detail-nav-btn next" id="nextBtn" type="button" aria-label="Next photograph">›</button>
           <div id="detailError" class="detail-error" hidden>
             <p role="status">This photograph couldn’t load.</p>
             <button id="detailRetry" class="btn-ghost" type="button">Try again</button>
           </div>
           <img id="detailImg" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" alt="Photograph" />
         </div>
-        <div class="detail-info">
-          <p class="detail-counter" id="detailCounter">Photograph</p>
+        <div class="detail-info" id="detailInfo">
           <h2 class="detail-title" id="detailTitle" aria-live="polite" aria-atomic="true">—</h2>
-          <div class="detail-tags" id="detailTags"></div>
-          <div id="detailShareActions"></div>
+          <div class="detail-tools">
+            <div class="detail-tags" id="detailTags"></div>
+            <div id="detailShareActions"></div>
+          </div>
           <p class="detail-desc" id="detailDesc">—</p>
           <div class="detail-sep"></div>
           <div class="meta-grid" id="detailMeta"></div>

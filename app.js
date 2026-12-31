@@ -3,8 +3,9 @@ const SITE = {
   pageTitle: "Anh Trinh | Photography",
   metaDescription: "Street and travel photographs by Anh Trinh: Vietnam, Japan, New York, Houston, and the San Francisco Bay Area.",
   eyebrow: "Street & travel photographs",
-  heroTitle: "Vietnam, Japan,<br>New York, <em>and home.</em>",
-  heroText: "A small, growing archive of photographs grouped by place instead of date.",
+  // Lead with Shinjuku while it remains featured. Unstarring it returns
+  // the opening selection to the newest featured photograph.
+  openingPhotoId: "b80643a9-bebc-4242-94c2-86278988be6a",
   aboutHeadline: "Based in<br>Houston, Texas.",
   aboutTagline: "Mostly cities, mostly on foot.",
   aboutText: "I'm Anh. I photograph the places I pass through. Lately that means Vietnam, Japan, New York, the Bay Area, and Houston, where I live. I carry a Fujifilm X100VI when I plan to shoot and a phone when I don't. The keepers end up here, grouped by place.",
@@ -16,7 +17,7 @@ const SITE = {
   siteUrl: "https://anhphotography.netlify.app"
 };
 
-// Live "right now" strip in the hero. Weather is from Open-Meteo (no API key needed).
+// Local time and weather in About. Open-Meteo doesn't require an API key.
 // To re-base the site, change lat/lon/timezone/label. unit: "fahrenheit" or "celsius".
 const PLACE = {
   label:    "Houston, Texas",
@@ -154,8 +155,6 @@ function applySiteContent() {
   document.title = SITE.pageTitle;
   setText("navBrand", SITE.name);
   setText("heroEyebrow", SITE.eyebrow);
-  setHTML("heroTitle", SITE.heroTitle);
-  setText("heroText", SITE.heroText);
   setHTML("aboutHeadline", SITE.aboutHeadline);
   setText("aboutTagline", SITE.aboutTagline);
   setText("aboutText", SITE.aboutText);
@@ -200,9 +199,11 @@ function updateCanonicalMeta() {
   setAttr("ogUrl", "content", canonical);
 }
 
-function updateSocialImage(src) {
+function updateSocialImage(src, alt = "Street and travel photography by Anh Trinh") {
   setAttr("ogImage", "content", src || "");
   setAttr("twitterImage", "content", src || "");
+  setAttr("ogImageAlt", "content", alt);
+  setAttr("twitterImageAlt", "content", alt);
 }
 
 function initPortfolioHistory() {
@@ -413,15 +414,15 @@ function buildDetailRenderKey(photo) {
 
 function closeDetailFromUser() {
   const closingId = state.activeId || readPortfolioUrl().photo;
-  state.activeId = null;
-  closeOverlay("detailOverlay");
-  if (!closingId) return;
-
-  if (history.state?.[PORTFOLIO_HISTORY_KEY] && history.state?.portfolioPhotoEntry) {
+  if (closingId && history.state?.[PORTFOLIO_HISTORY_KEY] && history.state?.portfolioPhotoEntry) {
+    // Let popstate close the viewer, just as it does for the browser Back button.
     history.back();
     return;
   }
 
+  state.activeId = null;
+  closeOverlay("detailOverlay");
+  if (!closingId) return;
   commitPortfolioUrl(activePortfolioRoute(""), { mode: "replace", photoEntry: false });
   // A direct link has no originating thumbnail to return focus to.
   const match = Array.from(document.querySelectorAll(".photo-brick")).find(el => el.dataset.photoId === closingId);
@@ -448,28 +449,26 @@ function updateViewMeta() {
     : null;
   let title = SITE.pageTitle;
   let description = SITE.metaDescription;
-  let image = "";
+  let previewPhoto;
   let canonicalRoute = {};
 
   if (photo) {
     title = `${photo.title || "Untitled"} | ${SITE.name} Photography`;
     description = photo.description || compact(uniq([photo.series, publicLocation(photo.location)])) || SITE.metaDescription;
-    image = cloudinaryUrl(photo.cloudinaryId, "w_1200,q_80,f_auto");
+    previewPhoto = photo;
     canonicalRoute = { photo: photo.id };
   } else if (group) {
     title = `${group.name} | ${SITE.name} Photography`;
     description = group.description || `${group.count} photograph${group.count === 1 ? "" : "s"} from the ${group.name} collection.`;
-    image = group.cover ? cloudinaryUrl(group.cover, "w_1200,q_80,f_auto") : "";
+    previewPhoto = state.photos.find(item => item.cloudinaryId && item.cloudinaryId === group.cover);
     canonicalRoute = { collection: group.name };
   } else if (state.activeAlbum === "starred") {
     title = `Featured | ${SITE.name} Photography`;
     description = "A focused edit of photographs from the archive.";
-    const featured = state.photos.find(item => item.starred && item.cloudinaryId);
-    image = featured ? cloudinaryUrl(featured.cloudinaryId, "w_1200,q_80,f_auto") : "";
+    previewPhoto = state.photos.find(item => item.starred && item.cloudinaryId);
     canonicalRoute = { view: "featured" };
   } else {
-    const hero = state.photos.find(item => item.id === state.heroPhotoId);
-    image = hero ? cloudinaryUrl(hero.cloudinaryId, "w_1200,q_80,f_auto") : defaultSocialImageUrl();
+    previewPhoto = state.photos.find(item => item.id === state.heroPhotoId);
   }
 
   const canonical = buildPortfolioUrl(canonicalRoute, { share: true }).href;
@@ -481,7 +480,12 @@ function updateViewMeta() {
   setAttr("canonicalLink", "href", canonical);
   setAttr("twitterTitle", "content", title);
   setAttr("twitterDescription", "content", description);
-  updateSocialImage(image || defaultSocialImageUrl());
+  if (previewPhoto?.cloudinaryId) {
+    const label = compact(uniq([previewPhoto.title, publicLocation(previewPhoto.location), previewPhoto.series]));
+    updateSocialImage(cloudinaryUrl(previewPhoto.cloudinaryId, "w_1200,q_80,f_auto"), label || undefined);
+  } else {
+    updateSocialImage(defaultSocialImageUrl());
+  }
 }
 
 function showSiteNotice(message) {
@@ -527,9 +531,8 @@ function shareActionsMarkup(kind, value, label) {
   const safeKind = escA(kind);
   const safeValue = escA(value);
   const safeLabel = escA(label);
-  const shareLabel = kind === "collection" ? "Share collection" : "Share";
   const nativeShare = typeof navigator.share === "function"
-    ? `<button type="button" class="btn-ghost share-btn" data-action="share" data-share-kind="${safeKind}" data-share-value="${safeValue}" aria-label="Share ${safeLabel}">${shareLabel}</button>`
+    ? `<button type="button" class="btn-ghost share-btn" data-action="share" data-share-kind="${safeKind}" data-share-value="${safeValue}" aria-label="Share ${safeLabel}">Share</button>`
     : "";
   return `<div class="share-actions ${kind === "photo" ? "detail-share-actions" : ""}">
     ${nativeShare}
@@ -678,6 +681,37 @@ function initNavScroll() {
 function bindEvents() {
   document.getElementById("heroPrev").addEventListener("click", () => stepHero(-1));
   document.getElementById("heroNext").addEventListener("click", () => stepHero(1));
+  document.getElementById("heroStrip").addEventListener("click", event => {
+    const choice = event.target.closest("[data-feature]");
+    if (choice) {
+      state.heroPhotoId = choice.dataset.feature;
+      stepHero(0);
+    }
+  });
+  document.getElementById("top").addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (document.getElementById("heroControls").hidden) return;
+    event.preventDefault();
+    stepHero(event.key === "ArrowRight" ? 1 : -1);
+    if (event.target.closest("#heroStrip")) {
+      document.querySelector('#heroStrip [aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+  });
+  const layoutControls = document.getElementById("viewControls");
+  const applyLayout = mode => {
+    const layout = mode === "list" ? "list" : "grid";
+    document.getElementById("galleryWrap").dataset.layout = layout;
+    layoutControls.querySelectorAll("button").forEach(button => {
+      button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
+    });
+  };
+  applyLayout(getSessionValue("galleryLayout"));
+  layoutControls.addEventListener("click", event => {
+    const choice = event.target.closest("button[data-layout]");
+    if (!choice) return;
+    applyLayout(choice.dataset.layout);
+    setSessionValue("galleryLayout", choice.dataset.layout);
+  });
   document.getElementById("seriesPrev").addEventListener("click", () => stepSeries(-1));
   document.getElementById("seriesNext").addEventListener("click", () => stepSeries(1));
   window.addEventListener("resize", syncSeriesControls);
@@ -715,6 +749,27 @@ function bindEvents() {
 
   document.getElementById("prevBtn").addEventListener("click", () => navDetail(-1));
   document.getElementById("nextBtn").addEventListener("click", () => navDetail(1));
+  document.getElementById("detailExpand").addEventListener("click", () => {
+    setPhotoOnly(!document.getElementById("detailInfo").hidden);
+  });
+
+  // A single horizontal swipe changes frames. Leave vertical scrolling and
+  // the browser's native pinch zoom alone.
+  const viewer = document.getElementById("detailImgWrap");
+  let touchStart = null;
+  viewer.addEventListener("touchstart", event => {
+    touchStart = event.touches.length === 1 && !event.target.closest("button") ? event.touches[0] : null;
+  }, { passive: true });
+  viewer.addEventListener("touchcancel", () => { touchStart = null; });
+  viewer.addEventListener("touchend", event => {
+    const start = touchStart;
+    touchStart = null;
+    if (!start || event.touches.length || window.visualViewport?.scale > 1) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    const dy = end.clientY - start.clientY;
+    if (Math.abs(dx) > Math.max(50, Math.abs(dy) * 2)) navDetail(dx < 0 ? 1 : -1);
+  }, { passive: true });
 
   document.getElementById("confirmDeleteBtn").addEventListener("click", async () => {
     const id = state.pendingDeleteId;
@@ -760,6 +815,10 @@ function bindEvents() {
       state.searchQ = q;
       renderGallery();
     }, 150);
+  });
+
+  document.getElementById("collectionSelect").addEventListener("change", event => {
+    setActiveAlbum(event.target.value);
   });
 
   document.getElementById("sortSel").addEventListener("change", e => {
@@ -876,7 +935,17 @@ function bindEvents() {
 
   window.addEventListener("hashchange", handleOwnerHash);
   window.addEventListener("popstate", () => {
+    const opener = overlayReturnFocus.get("detailOverlay");
     applyPortfolioUrlState({ render: true, announce: true, source: "popstate" });
+    // Navigating back to an in-page anchor can steal focus after the dialog
+    // closes. Restore the original trigger once fragment navigation finishes.
+    if (opener && !state.activeId && window.location.hash) {
+      requestAnimationFrame(() => {
+        if (opener.isConnected && !document.body.classList.contains("overlay-open")) {
+          opener.focus({ preventScroll: true });
+        }
+      });
+    }
   });
 
   document.addEventListener("click", e => {
@@ -975,12 +1044,16 @@ function bindEvents() {
 
     const seriesFilter = e.target.closest("[data-series]");
     if (seriesFilter) {
-      if (seriesFilter.matches("a")) e.preventDefault();
+      if (seriesFilter.matches("a")) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+      }
       const series = seriesFilter.dataset.series;
       if (seriesFilter.classList.contains("chip")) seriesFilter.focus({ preventScroll: true });
       const hrefTarget = seriesFilter.matches("a") ? seriesFilter.getAttribute("href") : "";
       setActiveAlbum(series, {
-        scrollIntoView: !!seriesFilter.closest(".series-tile, #projectIntro") || hrefTarget === "#gallery"
+        scrollIntoView: !!seriesFilter.closest(".series-tile, #projectIntro, .hero-enter, #mobileAlbumsList") ||
+          (series !== "all" && !!seriesFilter.closest("#navAlbumsDropdown"))
       });
       if (hrefTarget === "#collections") {
         document.getElementById("collections")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
@@ -1008,15 +1081,6 @@ function bindEvents() {
         toggle.focus();
       }
       return;
-    }
-
-    if (e.key === "Enter" || e.key === " ") {
-      const activeEl = document.activeElement;
-      if (activeEl && activeEl.classList.contains("series-tile")) {
-        e.preventDefault();
-        activeEl.click();
-        return;
-      }
     }
 
     if ((e.altKey || (e.ctrlKey && e.shiftKey)) && e.key.toLowerCase() === "o") {
@@ -1100,6 +1164,7 @@ function openOverlay(id, opener = document.activeElement) {
   const el = document.getElementById(id);
   if (!el) return;
   if (!el.classList.contains("open")) {
+    if (id === "detailOverlay") setPhotoOnly(false);
     // A pointer click does not always focus the triggering button in WebKit.
     overlayReturnFocus.set(id, opener);
   }
@@ -1862,11 +1927,50 @@ async function uploadPreparedFile(file, photoId) {
 
 // Choose a frame once per visit. Step through that same edit without changing
 // the gallery filter, sorting, or browser history.
+// Keep thumbnail buttons mounted while stepping, including keyboard focus.
+function renderFeatureStrip(pool, activeId) {
+  const strip = document.getElementById("heroStrip");
+  strip.hidden = pool.length < 2;
+  if (strip.hidden) {
+    strip.replaceChildren();
+    return;
+  }
+  const choices = pool.map(photo => ({
+    id: photo.id,
+    src: cloudinaryUrl(photo.cloudinaryId, "w_180,h_144,q_75,f_auto"),
+    label: "Show " + (photo.title || titleize(photo.cloudinaryId) || "photograph")
+  }));
+  const changed = choices.length !== strip.children.length || choices.some((photo, i) => {
+    const button = strip.children[i];
+    return button.dataset.feature !== photo.id || button.getAttribute("aria-label") !== photo.label ||
+      button.querySelector("img").getAttribute("src") !== photo.src;
+  });
+  if (changed) {
+    strip.innerHTML = choices.map((photo, index) => `
+      <button type="button" data-feature="${escA(photo.id)}" aria-label="${escA(photo.label)}" title="${escA(photo.label)}">
+        <img src="${escA(photo.src)}" alt="" loading="${index < 4 ? "eager" : "lazy"}" decoding="async" />
+      </button>`).join("");
+  }
+  for (const button of strip.children) {
+    const current = button.dataset.feature === activeId;
+    button.setAttribute("aria-pressed", String(current));
+    if (current) {
+      const offset = button.offsetLeft - strip.offsetLeft;
+      if (offset < strip.scrollLeft || offset + button.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+        strip.scrollLeft = offset;
+      }
+    }
+  }
+}
+
 function renderHero(step = 0, { retryImage = false } = {}) {
   const withImage = state.photos.filter(photo => photo.cloudinaryId)
     .sort((a, b) => (b.orderTimestamp || 0) - (a.orderTimestamp || 0));
   const starred = withImage.filter(photo => photo.starred);
   const pool = starred.length ? starred : withImage;
+  const opening = starred.findIndex(photo => photo.id === SITE.openingPhotoId);
+  if (opening > 0) pool.unshift(...pool.splice(opening, 1));
+
   const figure = document.getElementById("heroFigure");
   const img = document.getElementById("heroCoverImg");
   const placeholder = document.getElementById("heroPlaceholder");
@@ -1874,9 +1978,6 @@ function renderHero(step = 0, { retryImage = false } = {}) {
   const retry = document.getElementById("heroRetry");
   const enter = document.querySelector(".hero-enter");
   const unavailable = state.loadFailed && !state.photos.length;
-  enter.href = unavailable ? "#about" : "#collections";
-  enter.querySelector("span").textContent = unavailable ? "About Anh" : "View collections";
-  document.getElementById("collectionHint").hidden = unavailable;
 
   function showPlaceholder(message, canRetry) {
     figure.classList.add("hidden");
@@ -1884,6 +1985,7 @@ function renderHero(step = 0, { retryImage = false } = {}) {
     placeholder.hidden = false;
     setText("heroCaptionTitle", message);
     setText("heroCaptionLoc", "");
+    setText("heroDate", "");
     retry.hidden = !canRetry;
     retry.disabled = false;
     retry.textContent = "Try again";
@@ -1894,20 +1996,36 @@ function renderHero(step = 0, { retryImage = false } = {}) {
     state.heroPhotoId = null;
     img.onload = img.onerror = null;
     img.removeAttribute("src");
-    showPlaceholder(state.loadFailed ? "Photographs couldn’t load." : "No photographs yet.", state.loadFailed);
+    enter.href = "#about";
+    delete enter.dataset.series;
+    enter.querySelector("span").textContent = "About Anh";
+    setText("heroCount", "");
+    renderFeatureStrip([], null);
+    showPlaceholder(unavailable ? "Photographs couldn’t load." : "No photographs yet.", unavailable);
     return;
   }
 
   let index = pool.findIndex(photo => photo.id === state.heroPhotoId);
-  if (index < 0) index = Math.floor(Math.random() * pool.length);
-  index = (index + step + pool.length) % pool.length;
+  index = (Math.max(0, index) + step + pool.length) % pool.length;
   const cover = pool[index];
   state.heroPhotoId = cover.id;
   const title = cover.title || titleize(cover.cloudinaryId) || "Untitled";
-  const place = publicLocation(cover.location) || cover.series;
+  const place = publicLocation(cover.location);
+  const locality = place && !place.toLowerCase().includes((cover.series || "").toLowerCase())
+    ? [place, cover.series].filter(Boolean).join(", ") : place || cover.series;
   setText("heroCount", [index + 1, pool.length].map(n => String(n).padStart(2, "0")).join(" / "));
   setText("heroCaptionTitle", title);
-  setText("heroCaptionLoc", place || "");
+  setText("heroCaptionLoc", locality || "");
+  setText("heroDate", fmtDisplay(cover.dateTaken));
+  if (cover.series) {
+    enter.dataset.series = cover.series;
+    enter.href = buildPortfolioUrl({ collection: cover.series });
+    enter.querySelector("span").textContent = `View ${cover.series} collection`;
+  } else {
+    delete enter.dataset.series;
+    enter.href = "#collections";
+    enter.querySelector("span").textContent = "View collections";
+  }
   retry.hidden = true;
   placeholder.hidden = true;
   figure.classList.remove("hidden", "is-loaded");
@@ -1915,8 +2033,9 @@ function renderHero(step = 0, { retryImage = false } = {}) {
   img.onload = () => figure.classList.add("is-loaded");
   img.onerror = () => showPlaceholder("This photograph couldn’t load.", true);
   img.alt = title;
-  img.src = viewerImageUrl(cover, "w_1800,q_80,f_auto", retryImage);
+  img.src = viewerImageUrl(cover, matchMedia("(max-width: 700px)").matches ? "w_900,q_80,f_auto" : "w_1800,q_80,f_auto", retryImage);
   if (img.complete && img.naturalWidth) figure.classList.add("is-loaded");
+  renderFeatureStrip(pool, cover.id);
 }
 
 function stepHero(step) {
@@ -1930,7 +2049,7 @@ function renderContactBackdrop() {
   if (!bg || !section) return;
 
   const withImage = state.photos.filter(photo => photo.cloudinaryId);
-  bg.style.backgroundImage = "";
+  bg.removeAttribute("src");
   section.classList.remove("is-loaded");
   if (!withImage.length) return;
 
@@ -1948,13 +2067,11 @@ function renderContactBackdrop() {
   }
 
   const url = cloudinaryUrl(choice.cloudinaryId, "w_1800,q_70,f_auto");
-  const pre = new Image();
-  pre.onload = () => {
+  bg.onload = () => {
     if (state.contactPhotoId !== choice.id || !state.photos.includes(choice)) return;
-    bg.style.backgroundImage = `url("${url}")`;
     section.classList.add("is-loaded");
   };
-  pre.src = url;
+  bg.src = url;
 }
 
 function renderAboutPhoto() {
@@ -2154,7 +2271,6 @@ async function refresh() {
   renderHero();
   renderContactBackdrop();
   renderAboutPhoto();
-  renderStats();
   renderSeries();
   renderNavAlbums();
   renderFilters();
@@ -2197,13 +2313,6 @@ function filtered() {
   return photos;
 }
 
-function renderStats() {
-  // Stats row was removed from the hero; keep null-safe in case it returns.
-  setText("statPhotos", state.photos.length);
-  setText("statAlbums", state.albumGroups.length);
-  setText("statFeatured", state.photos.filter(photo => photo.starred).length);
-}
-
 function buildAlbumGroups(photos, albums) {
   const map = new Map();
 
@@ -2223,7 +2332,10 @@ function buildAlbumGroups(photos, albums) {
     });
   });
 
-  photos.forEach(photo => {
+  // The default cover stays consistent when visitors sort the archive.
+  const byDate = [...photos].sort((a, b) =>
+    (b.orderTimestamp || 0) - (a.orderTimestamp || 0) || a.id.localeCompare(b.id));
+  byDate.forEach(photo => {
     if (!photo.series) return;
     const existing = map.get(photo.series) || {
       name: photo.series,
@@ -2307,10 +2419,13 @@ function handleArchiveImageError(event) {
     brick.classList.add("unavailable");
     brick.setAttribute("aria-label", "Open " + img.alt + " · Preview unavailable");
   }
+  const feature = img.closest("[data-feature]");
+  if (feature) {
+    feature.classList.add("thumbnail-error");
+    feature.dataset.number = String(Array.from(feature.parentNode.children).indexOf(feature) + 1);
+  }
   const tile = img.closest(".series-tile");
   if (tile) tile.classList.add("no-cover");
-  const project = img.closest(".project-spotlight");
-  if (project) project.classList.add("no-cover");
   if (img.id === "aboutPhoto") document.getElementById("aboutFigure").hidden = true;
 }
 
@@ -2322,7 +2437,7 @@ function renderSeries() {
   const combined = unavailable && !state.ownerMode;
   document.getElementById("collections").classList.toggle("unavailable", combined);
   setText("galleryNumber", combined ? "01–02" : "02");
-  setText("galleryHeading", combined ? "Collections & work" : "Selected work");
+  setText("galleryHeading", combined ? "Collections & archive" : "Archive");
   if (unavailable) {
     wrap.className = "";
     wrap.replaceChildren();
@@ -2339,7 +2454,7 @@ function renderSeries() {
   wrap.className = "";
   wrap.innerHTML = `<div class="series-grid">${groups.map(group => {
     const bgLayer = group.cover
-      ? `<img class="series-tile-bg" src="${escA(cloudinaryUrl(group.cover, "w_700,q_auto,f_auto"))}" alt="" loading="lazy" decoding="async" /><div class="series-tile-cover-overlay"></div>`
+      ? `<img class="series-tile-bg" src="${escA(cloudinaryUrl(group.cover, "w_700,q_auto,f_auto"))}" alt="" loading="lazy" decoding="async" />`
       : "";
     const editBtn = state.ownerMode
       ? `<button type="button" class="btn-quiet album-edit-btn" data-album-edit="${escA(group.name)}">Edit</button>`
@@ -2347,19 +2462,14 @@ function renderSeries() {
     const countText = group.count > 0
       ? `${group.count} photograph${group.count === 1 ? "" : "s"}`
       : "Collection in progress";
-    const descText = group.description
-      ? `<div class="series-tile-desc">${esc(group.description)}</div>`
-      : "";
     return `
-      <div role="button" tabindex="0" class="series-tile reveal ${group.cover ? "" : "no-cover"}" data-series="${escA(group.name)}" aria-label="Open collection ${escA(group.name)}">
-        ${bgLayer}
-        ${editBtn}
-        <div class="series-tile-content">
-          <div class="series-tile-count">${esc(countText)}</div>
+      <div class="series-tile reveal ${group.cover ? "" : "no-cover"}">
+        <a class="series-link" href="${escA(String(buildPortfolioUrl({ collection: group.name })))}" data-series="${escA(group.name)}">
+          <div class="series-image">${bgLayer}</div>
           <div class="series-tile-name">${esc(group.name)}</div>
-          ${descText}
-          <div class="series-tile-date">${esc(group.latestDate || "Recently added")}</div>
-        </div>
+          <div class="series-tile-count">${esc(countText)}</div>
+        </a>
+        ${editBtn}
       </div>`;
   }).join("")}</div>`;
   wrap.firstElementChild.addEventListener("scroll", syncSeriesControls, { passive: true });
@@ -2373,15 +2483,15 @@ function renderNavAlbums() {
   if (albumsContainer) {
     let html = `<a href="#collections" class="nav-dropdown-item" data-series="all">View all collections</a>`;
     state.albumGroups.forEach(group => {
-      html += `<a href="#gallery" class="nav-dropdown-item" data-series="${escA(group.name)}">${esc(group.name)}</a>`;
+      html += `<a href="${escA(String(buildPortfolioUrl({ collection: group.name })))}" class="nav-dropdown-item" data-series="${escA(group.name)}">${esc(group.name)}</a>`;
     });
     albumsContainer.innerHTML = html;
   }
 
   if (mobileAlbumsContainer) {
-    let mobileHtml = `<a href="#collections" data-nav-close data-series="all">View all collections</a>`;
+    let mobileHtml = "";
     state.albumGroups.forEach(group => {
-      mobileHtml += `<a href="#gallery" data-nav-close data-series="${escA(group.name)}">${esc(group.name)}</a>`;
+      mobileHtml += `<a href="${escA(String(buildPortfolioUrl({ collection: group.name })))}" data-nav-close data-series="${escA(group.name)}">${esc(group.name)}</a>`;
     });
     mobileAlbumsContainer.innerHTML = mobileHtml;
   }
@@ -2391,6 +2501,14 @@ function renderFilters() {
   const albums = state.albumGroups.map(group => group.name);
   const isStarred = state.activeAlbum === "starred";
   const starredCount = state.photos.filter(photo => photo.starred).length;
+  // Keep the phone's native selector and the desktop buttons in sync, even
+  // when the collection changes via a shared URL or browser history.
+  const selector = document.getElementById("collectionSelect");
+  const options = [new Option("All photos", "all")];
+  if (starredCount || isStarred) options.push(new Option("Featured (" + starredCount + ")", "starred"));
+  albums.forEach(name => options.push(new Option(name, name)));
+  selector.replaceChildren(...options);
+  selector.value = state.activeAlbum;
 
   const albumChips = [{ value: "all", label: "All" }, ...albums.map(name => ({ value: name, label: name }))]
     .map(filter => {
@@ -2410,83 +2528,31 @@ function renderFilters() {
 
 function renderProjectIntro() {
   const wrap = document.getElementById("projectIntro");
-  if (!wrap) return;
-
-  if (state.activeAlbum === "all") {
-    wrap.innerHTML = "";
-    return;
-  }
-
-  if (state.activeAlbum === "starred") {
-    const featured = state.photos.filter(photo => photo.starred);
-    if (!featured.length) {
-      wrap.innerHTML = "";
-      return;
-    }
-
-    const cover = featured.find(photo => photo.cloudinaryId)?.cloudinaryId || "";
-    const image = cover
-      ? `<div class="project-media"><img src="${escA(cloudinaryUrl(cover, "w_1200,q_auto,f_auto"))}" alt="Featured photographs" loading="lazy" /></div>`
-      : "";
-    const projectClass = cover ? "project-spotlight reveal" : "project-spotlight no-cover reveal";
-
-    wrap.innerHTML = `
-      <div class="${projectClass}">
-        ${image}
-        <div class="project-body">
-          <p class="project-kicker">Featured edit</p>
-          <h3 class="project-title">A tighter selection of photographs</h3>
-          <p class="project-summary">A focused edit of photographs that anchor the portfolio and set its tone. Use this view when you want the most distilled version of the archive.</p>
-          <div class="project-meta-grid">
-            <div class="project-meta-item"><span class="project-meta-k">Photographs</span><span class="project-meta-v">${featured.length}</span></div>
-            <div class="project-meta-item"><span class="project-meta-k">Collections</span><span class="project-meta-v">${new Set(featured.map(photo => photo.series).filter(Boolean)).size || 1}</span></div>
-          </div>
-          <div class="project-actions">
-            <button type="button" class="btn-ghost" data-series="all">View all work</button>
-            <a class="btn" href="${escA(`mailto:${SITE.email}`)}">Get in touch</a>
-          </div>
-        </div>
-      </div>`;
-    return;
-  }
-
+  const featured = state.activeAlbum === "starred";
   const group = state.albumGroups.find(item => item.name === state.activeAlbum);
-  if (!group) {
-    wrap.innerHTML = "";
+  if (state.activeAlbum === "all" || (!group && !featured)) {
+    wrap.replaceChildren();
     return;
   }
-
-  const orderedNames = state.albumGroups.map(item => item.name);
-  const currentIndex = orderedNames.indexOf(group.name);
-  const nextName = currentIndex >= 0 ? orderedNames[(currentIndex + 1) % orderedNames.length] : "";
-  const dateSpan = formatAlbumDateSpan(group);
-  const image = group.cover
-    ? `<div class="project-media"><img src="${escA(cloudinaryUrl(group.cover, "w_1400,q_auto,f_auto"))}" alt="${escA(group.name)} collection cover" loading="lazy" /></div>`
-    : "";
-  const description = group.description || "A focused body of work gathered into a single collection.";
-  const projectClass = group.cover ? "project-spotlight reveal" : "project-spotlight no-cover reveal";
-  const ownerActions = state.ownerMode
-    ? `<button type="button" class="btn-ghost" data-album-edit="${escA(group.name)}">Edit collection</button>`
-    : "";
-
+  const next = group && state.albumGroups.length > 1
+    ? state.albumGroups[(state.albumGroups.indexOf(group) + 1) % state.albumGroups.length] : null;
+  const name = featured ? "Featured photographs" : group.name;
+  const description = group?.description || "";
+  const dateSpan = group ? formatAlbumDateSpan(group) : "";
+  const ownerActions = state.ownerMode && group
+    ? `<button type="button" class="btn-ghost" data-album-edit="${escA(name)}">Edit collection</button>` : "";
   wrap.innerHTML = `
-    <div class="${projectClass}">
-      ${image}
-      <div class="project-body">
-        <p class="project-kicker">Collection</p>
-        <h3 class="project-title">${esc(group.name)}</h3>
-        <p class="project-summary">${esc(description)}</p>
-        <div class="project-meta-grid">
-          <div class="project-meta-item"><span class="project-meta-k">Photographs</span><span class="project-meta-v">${group.count}</span></div>
-          <div class="project-meta-item"><span class="project-meta-k">Span</span><span class="project-meta-v">${esc(dateSpan)}</span></div>
-          <div class="project-meta-item"><span class="project-meta-k">Latest</span><span class="project-meta-v">${esc(group.latestDate || "Recently added")}</span></div>
-        </div>
-        <div class="project-actions">
-          <button type="button" class="btn-ghost" data-series="all">View all work</button>
-          ${nextName && nextName !== group.name ? `<button type="button" class="btn-quiet" data-series="${escA(nextName)}">Next collection</button>` : ""}
-          ${ownerActions}
-          ${shareActionsMarkup("collection", group.name, `${group.name} collection`)}
-        </div>
+    <div class="project-spotlight">
+      <div>
+        <h3 class="project-title">${esc(name)}</h3>
+        ${dateSpan ? `<p class="project-span">${esc(dateSpan)}</p>` : ""}
+        ${description ? `<p class="project-summary">${esc(description)}</p>` : ""}
+      </div>
+      <div class="project-actions">
+        <button type="button" class="btn-ghost" data-series="all">All photographs</button>
+        ${next ? `<button type="button" class="btn-quiet" data-series="${escA(next.name)}">Next collection →</button>` : ""}
+        ${ownerActions}
+        ${group ? shareActionsMarkup("collection", name, `${name} collection`) : `<a class="btn" href="mailto:${escA(SITE.email)}">Get in touch</a>`}
       </div>
     </div>`;
 }
@@ -2534,15 +2600,18 @@ function renderGallery() {
 
   wrap.innerHTML = `<div class="photo-grid">${photos.map(photo => {
     const src = cloudinaryUrl(photo.cloudinaryId, "w_900,q_auto,f_auto");
-    const starBadge = photo.starred ? `<div class="photo-star-badge">★</div>` : "";
+    const starBadge = photo.starred ? `<span class="photo-star-badge" aria-hidden="true">★</span>` : "";
     const metaText = compact(uniq([photo.series, publicLocation(photo.location)]));
+    const date = fmtDisplay(photo.dateTaken);
+    const info = compact([photo.title || "Photograph", metaText, date]);
     return `
-      <button type="button" class="photo-brick reveal-fast" data-photo-id="${escA(photo.id)}" aria-label="Open ${escA(photo.title || "photograph")}">
-        <img src="${escA(src)}" alt="${escA(photo.title || "Photograph")}" loading="eager" decoding="async" fetchpriority="low" />
+      <button type="button" class="photo-brick reveal-fast" data-photo-id="${escA(photo.id)}" aria-label="Open ${escA(info)}">
+        <img src="${escA(src)}" alt="${escA(photo.title || "Photograph")}" loading="lazy" decoding="async" fetchpriority="low" />
         ${starBadge}
         <div class="photo-brick-overlay">
           <div class="photo-brick-title">${esc(photo.title || "Untitled")}</div>
           <div class="photo-brick-meta">${esc(metaText)}</div>
+          <div class="photo-brick-date">${esc(date)}</div>
         </div>
       </button>`;
   }).join("")}</div>`;
@@ -2603,13 +2672,25 @@ function openDetail(id, { historyMode = "push", opener } = {}) {
   updateViewMeta();
 }
 
+function setPhotoOnly(enabled) {
+  const button = document.getElementById("detailExpand");
+  const overlay = document.getElementById("detailOverlay");
+  overlay.classList.toggle("photo-only", enabled);
+  button.setAttribute("aria-expanded", String(!enabled));
+  document.getElementById("detailInfo").hidden = enabled;
+  button.title = enabled ? "Show details" : "Hide details";
+  button.setAttribute("aria-label", button.title);
+  button.querySelector("span").textContent = button.title;
+  overlay.scrollTop = 0;
+}
+
 function renderDetail(photo, { retryImage = false } = {}) {
   const photos = filtered();
   const index = photos.findIndex(item => item.id === photo.id);
   const image = document.getElementById("detailImg");
   detailRenderKey = buildDetailRenderKey(photo);
 
-  document.getElementById("detailCounter").textContent = index >= 0 && photos.length > 1 ? `${index + 1} of ${photos.length}` : "Photograph";
+  document.getElementById("detailCounter").textContent = index >= 0 && photos.length > 1 ? `${index + 1} of ${photos.length}` : "1 of 1";
   document.getElementById("detailTitle").textContent = photo.title || "Untitled";
   const descEl = document.getElementById("detailDesc");
   descEl.textContent = photo.description || "";
@@ -2631,13 +2712,8 @@ function renderDetail(photo, { retryImage = false } = {}) {
   }
 
   const tags = [
-    photo.starred && `<span class="tag featured-tag">Featured</span>`,
-    photo.series && `<span class="tag">Collection · ${esc(photo.series)}</span>`
+    photo.starred && `<span class="tag featured-tag">Featured</span>`
   ];
-  if (state.ownerMode) {
-    if (photo.camera) tags.push(`<span class="tag">${esc(photo.camera)}</span>`);
-    if (photo.lens) tags.push(`<span class="tag">${esc(photo.lens)}</span>`);
-  }
   document.getElementById("detailTags").innerHTML = tags.filter(Boolean).join("");
   document.getElementById("detailShareActions").innerHTML = shareActionsMarkup(
     "photo",
@@ -2685,8 +2761,7 @@ function renderDetail(photo, { retryImage = false } = {}) {
       <button class="btn-quiet" data-action="close" style="font-size:0.78rem;min-height:36px;padding:7px 16px;margin-left:auto;">Close</button>`;
   } else {
     document.getElementById("detailActions").innerHTML = `
-      <a class="btn" href="${escA(buildInquiryLink(photo))}">Inquire about this photograph</a>
-      <button class="btn-quiet" data-action="close" style="font-size:0.78rem;min-height:36px;padding:7px 16px;margin-left:auto;">Close</button>`;
+      <a class="btn" href="${escA(buildInquiryLink(photo))}">Inquire about this photograph</a>`;
   }
 }
 
@@ -2702,6 +2777,7 @@ function navDetail(direction) {
     photoEntry: Boolean(history.state?.portfolioPhotoEntry)
   });
   renderDetail(next);
+  document.getElementById("detailOverlay").scrollTop = 0;
   updateViewMeta();
 }
 
@@ -2715,7 +2791,6 @@ async function toggleStar(id) {
   renderGallery();
   renderFilters();
   renderHero();
-  renderStats();
 
   try {
     await sbToggleStar(id, photo.starred);
@@ -2738,7 +2813,6 @@ async function toggleStar(id) {
     renderGallery();
     renderFilters();
     renderHero();
-    renderStats();
     setStatus(`Feature update failed: ${err.message}`);
   }
 }
@@ -2930,10 +3004,9 @@ function photoTimestamp(photo) {
 
 function formatAlbumDateSpan(group) {
   if (!group.latestTimestamp) return "Recently added";
-  if (!group.earliestTimestamp || group.earliestTimestamp === group.latestTimestamp) {
-    return fmtMonthYear(group.latestTimestamp);
-  }
-  return `${fmtMonthYear(group.earliestTimestamp)} - ${fmtMonthYear(group.latestTimestamp)}`;
+  const latest = fmtMonthYear(group.latestTimestamp);
+  const earliest = group.earliestTimestamp && fmtMonthYear(group.earliestTimestamp);
+  return earliest && earliest !== latest ? `${earliest} – ${latest}` : latest;
 }
 
 function fmtMonthYear(value) {

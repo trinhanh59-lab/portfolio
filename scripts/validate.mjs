@@ -1,4 +1,6 @@
-import { access, readFile } from "node:fs/promises";
+import { access, readFile, readdir } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 
 const root = new URL("../", import.meta.url);
@@ -44,6 +46,52 @@ const localAssets = new Set(
 );
 for (const path of localAssets) {
   await access(new URL(path, root));
+}
+
+const [styles, type] = await Promise.all([read("styles.css"), read("fonts/type.css")]);
+const fontFiles = [...type.matchAll(/url\(\.\/(.+?\.woff2)\)/g)].map(match => "fonts/" + match[1]);
+assert(fontFiles.length > 0, "Self-hosted fonts are missing");
+for (const path of fontFiles) await access(new URL(path, root));
+for (const selector of [".hero-photo", ".detail-img-wrap img"]) {
+  const rules = styles.split("\n" + selector + " {")[1]?.split("}")[0];
+  assert(rules?.includes("object-fit: contain"), selector + " must show the complete photograph");
+}
+assert(/function renderGallery\([\s\S]*?class="photo-brick [^>]+>\s*<img [^>]*loading="lazy"/.test(app),
+  "Gallery thumbnails no longer load on demand");
+assert(netlifyConfig.includes('publish = "dist"'), "Netlify must serve only the built visitor files");
+assert(netlifyConfig.includes('functions = "netlify/functions"'), "Owner function directory is missing");
+
+// The source-only check also runs on an unbuilt checkout. Release checks
+// compare every published byte with the corresponding visitor asset.
+if (process.argv.includes("--dist")) {
+  const dist = new URL("dist/", root);
+  const expected = new Set([
+    "index.html", "styles.css", "app.js", "social-preview.png", "viewfinder.svg", "fonts/type.css",
+    ...fontFiles, ...["dm-sans", "dm-mono", "cormorant", "caveat"].map(name => "fonts/" + name + "-LICENSE.txt")
+  ]);
+  for (const entry of await readdir(dist, { recursive: true, withFileTypes: true })) {
+    if (entry.isDirectory()) continue;
+    const name = relative(fileURLToPath(dist), join(entry.parentPath, entry.name)).replaceAll(sep, "/");
+    assert(entry.isFile() && expected.delete(name), "Unexpected published file: " + name);
+    const source = await readFile(new URL(name, root));
+    assert(source.equals(await readFile(new URL(name, dist))), "Stale build asset: " + name);
+  }
+  assert(!expected.size, "Files missing from release: " + [...expected].join(", "));
+}
+
+// A visitor changing the archive sort must never displace a chosen cover.
+const albumBuilder = app.match(/function buildAlbumGroups\([\s\S]*?\n}\n/)?.[0];
+assert(albumBuilder, "Collection builder is missing");
+const albums = vm.createContext({ photoTimestamp: photo => photo.orderTimestamp, fmtDisplay: String });
+new vm.Script(albumBuilder, { filename: "app.js#buildAlbumGroups" }).runInContext(albums);
+const older = { id: "a", series: "Example", orderTimestamp: 10, cloudinaryId: "older.jpg" };
+const newer = { id: "b", series: "Example", orderTimestamp: 20, cloudinaryId: "newer.jpg" };
+for (const photos of [[older, newer], [newer, older]]) {
+  const first = photos[0];
+  const cover = id => albums.buildAlbumGroups(photos, [{ name: "Example", coverCloudinaryId: id }])[0].cover;
+  assert(cover("") === "newer.jpg" && cover("removed.jpg") === "newer.jpg", "Collection cover fallback changes on sort");
+  assert(cover("older.jpg") === "older.jpg", "Owner-selected cover was displaced");
+  assert(photos[0] === first, "Building collections reordered the gallery");
 }
 
 assert(app.includes('const SB_PUBLIC_COLS = "'), "Public photo column allowlist is missing");

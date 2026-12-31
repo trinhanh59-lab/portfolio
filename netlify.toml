@@ -1,4 +1,8 @@
+"$schema" = "https://open-api.netlify.com/netlify.schema.json"
+
 [build]
+  command = "sh scripts/build-site.sh"
+  publish = "dist"
   functions = "netlify/functions"
 
 [[redirects]]

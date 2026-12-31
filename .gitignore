@@ -3,3 +3,5 @@
 photo_portfolio_final.html
 CAPTIONS-WORKSHEET.*
 setup-owner-env.command
+/dist/
+/.netlify/
